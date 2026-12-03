@@ -11,6 +11,7 @@
 | Refresh a finished audit | [Start a dated refresh](#refresh-a-finished-audit) with `python audit.py --refresh-from 'C:\path\to\run'` |
 | Build a historical catalog | `python library.py import 'C:\path\to\snapshot.json'` |
 | Review saved track locations in the browser migrator | [Export an exact track pair](EXAMPLES.md#review-a-saved-track-pair-in-the-browser-migrator) |
+| Keep evidence from a browser repair | [Archive its private outcome file](EXAMPLES.md#archive-a-browser-repair-outcome) |
 | Alter Spotify memberships | Read [Migration](MIGRATION.md); catalog commands never do this |
 
 Keep source snapshots, run status, errors, and failed coverage. They explain what the data does and does not cover.

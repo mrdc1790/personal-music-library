@@ -65,6 +65,15 @@ for that integration's responsibilities, ordered steps, and acceptance criteria.
 The versioned historical handoff is available. A measured account-backed pilot
 and version-validated reuse in fresh previews remain separate roadmap steps.
 
+The browser can also export `spotify-migrator-outcome-1` after a confirmed
+attempt ends. The catalog records the browser report separately from snapshot
+placements and bundles it in SQLite backups. Each file has a run ID, exact
+mapping IDs, target playlists, observed preflight/replacement/final versions,
+final verification flags, Liked Songs phase, and attempted writes with
+timestamps and available HTTP statuses. The importer checks the account,
+structure, and consistency before appending. See the
+[outcome walkthrough](EXAMPLES.md#archive-a-browser-repair-outcome).
+
 ## Folder structure adapter
 
 Spotify's Web API capture preserves playlist contents but not folder nodes, nesting, empty folders, or desktop sibling order. API playlist-list order must not be described as a folder tree.

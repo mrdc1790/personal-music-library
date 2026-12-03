@@ -1,5 +1,14 @@
 # Work status
 
+## December 3, 2026 — archive browser repair outcomes
+
+The catalog imports private browser-reported repair outcomes into append-only
+SQLite history. It checks account ownership, phase consistency, and evidence
+for verified results. Identical imports are idempotent. The importer preserves
+snapshot placement history. See [outcome archive](EXAMPLES.md#archive-a-browser-repair-outcome).
+All 134 catalog tests passed. The synthetic Chrome export retained an
+unconfirmed write response and the second CLI import left one history entry.
+
 ## December 3, 2026 — historical migrator handoff
 
 Use `library.py export-migrator` to export an exact track pair and its saved

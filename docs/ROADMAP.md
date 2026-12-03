@@ -79,8 +79,9 @@ separately when additional coverage is needed and any cooldown has elapsed.
    permitted, source-dated enrichment for musical and DJ views.
 
 The [versioned migrator handoff](CATALOG_MIGRATOR_ROADMAP.md) supports historical
-track-pair review. Outcome exchange, live pilot measurements, and version-verified
-preview reuse remain follow-up work. Near-capacity repairs need a fresh headroom
+track-pair review and archiving browser repair outcomes. Mid-run recovery,
+live pilot measurements, and version-verified preview reuse remain follow-up
+work. Near-capacity repairs need a fresh headroom
 check before additions.
 
 A small authorized local-audio/DJ pilot can progress independently of complete

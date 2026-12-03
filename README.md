@@ -111,6 +111,8 @@ The [shared integration roadmap](docs/CATALOG_MIGRATOR_ROADMAP.md) owns the orde
 repair work. Export a pair from a saved snapshot and review its historical
 placements in the browser with the [discovery handoff walkthrough](docs/EXAMPLES.md#review-a-saved-track-pair-in-the-browser-migrator).
 The browser builds a new Spotify preview when you want to review a current repair.
+After an attempt, the catalog can [archive its outcome](docs/EXAMPLES.md#archive-a-browser-repair-outcome)
+alongside saved history.
 
 ### Implementation status reviewed October 27, 2026
 

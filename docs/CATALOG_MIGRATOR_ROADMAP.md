@@ -55,8 +55,8 @@ Measure a representative manual repair before expanding to current-preview reuse
 
 Keep each repository independently runnable. No shared credentials, runtime
 storage, cross-repository imports, or combined application are needed for the
-first bridge. Discovery evidence travels by export/import, with result exchange
-tracked as a separate phase.
+first bridge. Discovery and browser-reported outcomes travel through explicitly
+selected files.
 
 ## Ordered work and acceptance
 
@@ -81,15 +81,13 @@ tracked as a separate phase.
    account, version, counts, positions, and coverage before showing historical
    source and destination occurrences. Import makes zero requests. Build a
    current preview separately and explicitly confirm any execution.
-5. **Return execution evidence — planned.**
-   Browser exports actual outcomes; catalog imports them as append-only history.
-   Preserve proposal/mapping IDs, attempted actions, verification outcomes,
-   affected collections, timestamps, and available pre/post version evidence.
-   Distinguish proposed, attempted, verified, failed, and unknown outcomes,
-   including partial writes. A browser session checkpoint is not a durable
-   mutation journal. Test a synthetic round trip, interrupted runs, duplicate
-   result imports, and contradictory or incomplete outcomes. Do not present
-   history import as rollback or proof of device synchronization.
+5. **Archive browser outcomes — implemented for completed attempts.**
+   [Download and import records](EXAMPLES.md#archive-a-browser-repair-outcome)
+   with exact mappings, attempted writes, HTTP responses, timestamps, and
+   available playlist version/readback evidence. Duplicate imports are
+   idempotent and conflicting evidence for a known ID is rejected. Durable
+   recording across a browser crash and reconciliation of pending writes remain
+   follow-ups.
 6. **Consider incremental preview and engine consolidation — later.**
    Only after measuring the basic workflow, design coverage-aware reuse:
    refresh the editable-playlist manifest, check fresh versions for previously

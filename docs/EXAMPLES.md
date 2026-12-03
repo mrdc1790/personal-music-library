@@ -57,6 +57,23 @@ position 2. **AllLeaks** has a local reference and zero matching tracks. **Liked
 Songs** appears with its own historical membership. Import leaves the synthetic
 fixture's request count unchanged.
 
+## Archive a browser repair outcome
+
+After a confirmed attempt in the migrator, choose **Download private repair
+outcome**. Use a catalog containing snapshots for the same account.
+
+```powershell
+python library.py import-migrator-outcome "$env:USERPROFILE\Downloads\spotify-migration-outcome.json"
+python library.py migrator-outcomes
+python library.py migrator-outcomes --id REPAIR_ID
+```
+
+The list shows the recorded phase, playlist count, and write attempts. Use the
+ID to inspect exact mappings, response codes, and version/readback evidence.
+Repeating the same import returns `"added": false`. An attempt with no observed
+HTTP response still appears in history. The archive contains account and track
+identifiers and belongs with your private catalog backups.
+
 ## Step through it yourself
 
 Run from the project directory. Use this dedicated example database, not your real catalog:

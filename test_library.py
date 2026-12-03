@@ -14,6 +14,7 @@ import zipfile
 import library as lib
 from library_demo import sample_migrator_snapshot, sample_snapshots
 import logical_playlists
+import migrator_outcome
 import song_stats
 import view_catalog
 
@@ -59,6 +60,34 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(sources["1" * 22]["occurrences"][2]["original_id"], "C" * 22)
         self.assertEqual(sources["3" * 22]["occurrences"][0]["identity_basis"], "local_metadata_reference")
         self.assertIsNone(sources["liked"]["version"])
+
+    def test_migrator_outcome_is_append_only_and_retry_safe(self):
+        at = "2026-11-26T13:00:00Z"
+        playlist = "P" * 22
+        outcome = dict(
+            format="spotify-migrator-outcome-1", id="00000000-0000-4000-8000-000000000001",
+            account="new-account-id", legacy_account=self.before["account_id"],
+            started_at=at, finished_at=at, phase="remove-partial", liked_songs="excluded",
+            mappings=[dict(source_uri="spotify:track:" + "A" * 22, destination_uri="spotify:track:" + "B" * 22)],
+            playlists=[dict(id=playlist, preflight_version="a", replacement_version="b", final_version=None,
+                            replacement_verified=True, final_verified=False)],
+            writes=[dict(target=playlist, method="POST", at=at, http_status=201),
+                    dict(target=playlist, method="DELETE", at=at, http_status=None)],
+        )
+        self.assertTrue(migrator_outcome.record(self.db, outcome)["added"])
+        self.assertFalse(migrator_outcome.record(self.db, deepcopy(outcome))["added"])
+        self.assertEqual(migrator_outcome.history(self.db, outcome["id"]), outcome)
+        self.assertEqual(migrator_outcome.history(self.db)[0]["write_attempts"], 2)
+        altered = deepcopy(outcome)
+        altered["writes"][-1]["http_status"] = 403
+        with self.assertRaisesRegex(ValueError, "different evidence"):
+            migrator_outcome.record(self.db, altered)
+        with self.assertRaisesRegex(ValueError, "contradicts"):
+            migrator_outcome.record(self.db, {**outcome, "phase": "complete"})
+        with self.assertRaisesRegex(ValueError, "different catalog account"):
+            migrator_outcome.record(self.db, {**outcome, "legacy_account": None})
+        self.assertEqual(len(migrator_outcome.history(self.db)), 1)
+        self.assertEqual(len(lib.rows(self.db, self.a)), 8)
 
     def test_view_keeps_placeholder_like_labels_and_paths_literal(self):
         catalog = self.folder / '__DATA__ & catalog.sqlite'

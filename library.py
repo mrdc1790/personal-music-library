@@ -21,6 +21,7 @@ import availability
 import checkpoint_export
 import logical_playlists
 import migrator_handoff
+import migrator_outcome
 import playlist_capacity
 import recording_review
 import song_stats
@@ -50,7 +51,7 @@ CREATE TABLE IF NOT EXISTS song_ratings (
 CREATE VIEW IF NOT EXISTS membership AS
  SELECT snapshot_id,track_key,source,COUNT(*) AS occurrence_count
  FROM items WHERE missing=0 GROUP BY snapshot_id,track_key,source;
-""" + logical_playlists.SCHEMA + artist_history.SCHEMA + recording_review.SCHEMA
+""" + logical_playlists.SCHEMA + artist_history.SCHEMA + recording_review.SCHEMA + migrator_outcome.SCHEMA
 
 
 def connect(path, write=False):
@@ -399,7 +400,7 @@ def backup(db, destination):
         content = copy.read_bytes()
         manifest = dict(format=1, created_at=datetime.now(timezone.utc).isoformat(),
                         sha256=hashlib.sha256(content).hexdigest(),
-                        includes="Catalog, raw snapshots, ratings, local reviews, collections, artist history, and stream evidence")
+                        includes="Catalog, raw snapshots, ratings, local reviews, collections, artist history, stream evidence, and repair outcomes")
         with zipfile.ZipFile(destination, "x", zipfile.ZIP_DEFLATED) as archive:
             archive.writestr("catalog.sqlite", content)
             archive.writestr("manifest.json", json.dumps(manifest, indent=2))
@@ -440,6 +441,9 @@ def main():
     handoff.add_argument("destination_id", help="22-character destination Spotify track ID")
     handoff.add_argument("--snapshot", type=int, required=True, help="Previously imported catalog snapshot")
     handoff.add_argument("--output", type=Path, required=True, help="New private discovery JSON file")
+    sub.add_parser("import-migrator-outcome", help="Archive a downloaded browser repair outcome").add_argument("input", type=Path)
+    outcomes = sub.add_parser("migrator-outcomes", help="List saved browser repair outcomes")
+    outcomes.add_argument("--id", help="Show full private evidence for one repair")
     capacity = sub.add_parser("capacity", help="Save historical playlist capacity estimates")
     capacity.add_argument("--snapshot", type=int)
     capacity.add_argument("--before", type=int, help="Older snapshot to compare")
@@ -521,7 +525,8 @@ def main():
             restore(args.archive, args.output)
             print("Restored catalog to", args.output)
             return 0
-        catalog_edits = ("import-ratings", "save-collection", "import-followed-artists", "review-recording")
+        catalog_edits = ("import-ratings", "save-collection", "import-followed-artists", "review-recording",
+                         "import-migrator-outcome")
         if args.command in catalog_edits and not args.db.is_file():
             raise ValueError("Import an audit snapshot before editing the catalog.")
         write = args.command == "import" or args.command in catalog_edits or args.command in stream_imports
@@ -530,6 +535,10 @@ def main():
                 result = dict(snapshot_id=import_snapshot(db, json.loads(args.snapshot.read_text(encoding="utf-8-sig")), args.label))
             elif args.command == "import-ratings":
                 result = import_ratings(db, json.loads(args.input.read_text(encoding="utf-8-sig")))
+            elif args.command == "import-migrator-outcome":
+                result = migrator_outcome.record(db, json.loads(args.input.read_text(encoding="utf-8-sig")))
+            elif args.command == "migrator-outcomes":
+                result = migrator_outcome.history(db, args.id)
             elif args.command == "import-followed-artists":
                 result = artist_history.import_capture(db, json.loads(args.input.read_text(encoding="utf-8-sig")),
                                                        args.account, args.coverage == "complete")
