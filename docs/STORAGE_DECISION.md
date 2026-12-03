@@ -130,4 +130,7 @@ other browser memory and the on-disk HTML.
 Reproduce HTML generation measurements with
 `python benchmark_catalog.py --repeats 10001 --explorer --trace-memory`.
 
-The browser migrator was checked: its preview checkpoints and cooldown storage are recovery state, not a historical catalog. Its October 22, 2026 update adds IndexedDB preview persistence, with explicit session/memory fallback and fresh version checks on resume. This does not require this catalog to be complete or add SQLite to the browser. A future durable mutation journal or versioned catalog interface still needs a separate design and tests; neither app opens the other's database. The chat can be deleted without losing these choices or reconsideration criteria.
+The browser keeps preview checkpoints in IndexedDB and saves repair evidence
+in account-scoped browser storage. The catalog uses SQLite for historical
+snapshots and archived repair outcomes. The apps exchange versioned JSON files
+through the [integration workflow](INTEGRATION_DESIGN.md#catalog-to-migrator-discovery-handoff).

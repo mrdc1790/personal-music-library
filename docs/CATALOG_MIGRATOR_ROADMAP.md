@@ -85,9 +85,9 @@ selected files.
    [Download and import records](EXAMPLES.md#archive-a-browser-repair-outcome)
    with exact mappings, attempted writes, HTTP responses, timestamps, and
    available playlist version/readback evidence. Duplicate imports are
-   idempotent and conflicting evidence for a known ID is rejected. Durable
-   recording across a browser crash and reconciliation of pending writes remain
-   follow-ups.
+   idempotent and conflicting evidence for a known ID is rejected. The browser
+   records unfinished progress locally and can reopen it after reload.
+   Reconciling uncertain writes against Spotify remains a separate phase.
 6. **Consider incremental preview and engine consolidation — later.**
    Only after measuring the basic workflow, design coverage-aware reuse:
    refresh the editable-playlist manifest, check fresh versions for previously

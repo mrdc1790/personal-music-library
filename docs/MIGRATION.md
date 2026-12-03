@@ -17,19 +17,17 @@ The browser migrator is a separate execution path with its own safety gates,
 OAuth, and storage. Its IndexedDB preview cache is not this engine's durable
 journal, and its selected-ID workflow does not grant this engine Extended Quota
 Mode or lift the restrictions below. The
-[planned discovery handoff](INTEGRATION_DESIGN.md#catalog-to-migrator-discovery-handoff-planned)
+[discovery handoff](INTEGRATION_DESIGN.md#catalog-to-migrator-discovery-handoff)
 transfers read-only evidence; it does not authorize either executor or provide
 automatic rollback across applications.
 
 ## Relationship to the browser migrator
 
 The [shared integration roadmap](CATALOG_MIGRATOR_ROADMAP.md) assigns discovery,
-provenance, and history to the catalog and prefers the separate browser migrator
-as the future reviewed execution interface. No bridge is implemented, and this
-Python engine is not being removed by that plan. Its commands, execution
-restrictions, approval requirements, and recovery limits below still apply.
-Compare capability and durable recovery coverage before any retirement decision;
-do not switch engines to bypass a blocked execution.
+provenance, and history to the catalog. The separate browser migrator opens
+historical handoff files and produces outcomes for catalog history. The Python
+engine retains its own commands, execution restrictions, approval requirements,
+and recovery limits.
 
 ## Review of the shared proposal
 

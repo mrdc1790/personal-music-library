@@ -51,9 +51,9 @@ collection and its history. [Playlist curation guide](PLAYLIST_CURATION.md).
 
 Follow the [authoritative integration roadmap](CATALOG_MIGRATOR_ROADMAP.md) for
 the separate repair track. The catalog owns discovery, history, and evidence.
-The browser remains the preferred future interface for reviewed Spotify repairs.
-Resume the planned bridge when a concrete repair case demonstrates value in a
-manual trial. Folder curation and catalog delivery can proceed independently.
+The browser handles reviewed repairs and reads historical handoffs. Measure
+the file exchange in a concrete repair before enabling reuse in fresh previews.
+Folder curation and catalog delivery can proceed independently.
 
 ## Next work
 
@@ -79,10 +79,10 @@ separately when additional coverage is needed and any cooldown has elapsed.
    permitted, source-dated enrichment for musical and DJ views.
 
 The [versioned migrator handoff](CATALOG_MIGRATOR_ROADMAP.md) supports historical
-track-pair review and archiving browser repair outcomes. Mid-run recovery,
-live pilot measurements, and version-verified preview reuse remain follow-up
-work. Near-capacity repairs need a fresh headroom
-check before additions.
+track-pair review and archiving browser repair outcomes. The browser can recover
+local evidence after interruption. Reconciling pending writes, live pilot
+measurements, and version-verified preview reuse remain follow-up work.
+Near-capacity repairs need a fresh headroom check before additions.
 
 A small authorized local-audio/DJ pilot can progress independently of complete
 Spotify coverage or the migration bridge: agree on a useful tag vocabulary,

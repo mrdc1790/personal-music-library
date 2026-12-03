@@ -1,8 +1,10 @@
 from copy import deepcopy
 from pathlib import Path
 import random
+import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 import audit
@@ -232,6 +234,16 @@ class MigrationTests(unittest.TestCase):
         calls = len(api.calls)
         m.run(api, journal, self.path)
         self.assertEqual(len(api.calls), calls)
+
+    def test_apply_without_execute_never_constructs_a_writer(self):
+        plan_path = Path(self.directory.name) / "plan.json"
+        journal_path = Path(self.directory.name) / "journal.json"
+        m.save(plan_path, make())
+        argv = ["migrate.py", "apply", "--plan", str(plan_path), "--journal", str(journal_path)]
+        with patch.object(sys, "argv", argv), patch.object(m, "Writer") as writer:
+            self.assertEqual(m.main(), 0)
+        writer.assert_not_called()
+        self.assertFalse(journal_path.exists())
 
     def test_rejected_request_retains_verified_partial_state_for_rollback(self):
         plan = make()

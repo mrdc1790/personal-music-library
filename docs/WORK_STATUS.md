@@ -1,5 +1,13 @@
 # Work status
 
+## December 3, 2026 — repair recovery boundary
+
+The browser can recover locally saved unfinished repair evidence after a
+reload. The catalog archives finished reports. The Python executor still uses
+its own approval and journal. A CLI regression test confirms a plain `apply`
+dry run creates neither a writer nor a journal.
+All 135 catalog tests passed.
+
 ## December 3, 2026 — archive browser repair outcomes
 
 The catalog imports private browser-reported repair outcomes into append-only

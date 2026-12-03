@@ -73,6 +73,9 @@ final verification flags, Liked Songs phase, and attempted writes with
 timestamps and available HTTP statuses. The importer checks the account,
 structure, and consistency before appending. See the
 [outcome walkthrough](EXAMPLES.md#archive-a-browser-repair-outcome).
+The browser stores unfinished progress separately under its verified account.
+Progress files document pending writes with unknown results. The catalog
+outcome importer accepts finished reports.
 
 ## Folder structure adapter
 

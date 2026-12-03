@@ -73,6 +73,8 @@ ID to inspect exact mappings, response codes, and version/readback evidence.
 Repeating the same import returns `"added": false`. An attempt with no observed
 HTTP response still appears in history. The archive contains account and track
 identifiers and belongs with your private catalog backups.
+The browser's separate progress download is for an unfinished run. Use it to
+check current Spotify state, then keep it privately if you need that evidence.
 
 ## Step through it yourself
 

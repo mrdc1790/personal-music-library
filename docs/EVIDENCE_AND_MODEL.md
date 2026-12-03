@@ -100,8 +100,8 @@ with fresh playlist-version checks. They are not this catalog's historical
 snapshots, raw capture evidence, recording relationships, or mutation journals.
 The October 22 cache work did not change the catalog schema or add an importer.
 
-The [planned discovery handoff](INTEGRATION_DESIGN.md#catalog-to-migrator-discovery-handoff-planned)
-must retain account, capture dates, source versions, coverage, identity basis, and
+The [discovery handoff](INTEGRATION_DESIGN.md#catalog-to-migrator-discovery-handoff)
+retains account, capture dates, source versions, coverage, identity basis, and
 every duplicate/position. Imported historical locations cannot establish fresh
 account-wide absence; unchanged negatives and newly discovered sources matter as
 much as positive matches. Null, missing, local, failed, and partial evidence must
