@@ -1,6 +1,6 @@
 """Durable read-only audit. Source checkpoints and rows commit together in SQLite."""
 import argparse
-from contextlib import contextmanager
+from contextlib import closing, contextmanager, nullcontext
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
@@ -61,8 +61,46 @@ def run_lock(folder):
         handle.close()  # OS releases the lock, including after a crash.
 
 
+@contextmanager
+def open_refresh_baseline(folder):
+    database = Path(folder) / 'library.sqlite'
+    if not database.is_file():
+        raise ValueError('Refresh baseline must be a resumable audit folder containing library.sqlite.')
+    with closing(sqlite3.connect(database.resolve().as_uri() + '?mode=ro', uri=True)) as db:
+        revision = db.execute('PRAGMA data_version').fetchone()[0]
+        try:
+            saved = db.execute('SELECT data FROM run_state WHERE id=1').fetchone()
+        except sqlite3.OperationalError as error:
+            if 'no such table' not in str(error):
+                raise
+            saved = None
+        state = json.loads(saved[0]) if saved else {}
+        del saved
+        status = state.get('status', '')
+        if (state.get('version') != 1 or not state.get('created_at')
+                or not state.get('account_id') or state.get('selected_playlists')
+                or not state.get('discovery_complete')
+                or state.get('sources', {}).get('liked', {}).get('status') != 'complete'
+                or (status != 'partial' and not status.startswith('completed'))):
+            raise ValueError('Refresh baseline must be a finished full-library audit. Resume unfinished audits first.')
+        # Keep only the evidence needed for reuse while the new audit runs.
+        candidates = {}
+        for key, source in state['sources'].items():
+            count = source.get('count')
+            metadata = source.get('metadata', {})
+            if (key != 'liked' and source.get('status') == 'complete' and not source.get('next')
+                    and source.get('completed_at') and metadata.get('snapshot_id')
+                    and type(count) is int and count >= 0 and count == source.get('total')):
+                candidates[key] = dict(count=count, completed_at=source['completed_at'],
+                                       snapshot_id=metadata['snapshot_id'], name=metadata.get('name'))
+        baseline = {key: state[key] for key in ('account_id', 'client_id', 'created_at')}
+        baseline['sources'] = candidates
+        del state
+        yield db, baseline, revision
+
+
 class Run:
-    def __init__(self, folder, client_id=None, selected_playlists=None):
+    def __init__(self, folder, client_id=None, selected_playlists=None, refresh_from=None):
         self.folder = Path(folder).resolve()
         self.folder.mkdir(parents=True, exist_ok=True)
         self.rows = audit.DiskRows(self.folder / 'library.sqlite')
@@ -83,6 +121,8 @@ class Run:
             if selected_playlists:
                 self.state.update(selected_playlists=list(selected_playlists),
                                   manifest=[dict(id=key) for key in selected_playlists], discovery_next=None)
+            if refresh_from is not None:
+                self.state['refresh_from'] = str(refresh_from)
             self.save()
         self.write_status()
 
@@ -104,7 +144,11 @@ class Run:
             result['selected_playlists'] = s['selected_playlists']
         for meta in s['manifest']:
             source = s['sources'].get(meta['id'], {})
-            result['playlists'].append(dict(metadata=source.get('metadata', meta), exported=source.get('status') == 'complete'))
+            playlist = dict(metadata=source.get('metadata', meta), exported=source.get('status') == 'complete')
+            if source.get('reused_from_created_at'):
+                playlist.update(reused_from_created_at=source['reused_from_created_at'],
+                                completed_at=source['completed_at'], validated_at=source['validated_at'])
+            result['playlists'].append(playlist)
             if source.get('error'):
                 result['errors'].append(meta.get('name', meta['id']) + ': ' + source['error'])
         if s.get('last_error') and s['status'] != 'completed API export; hidden original IDs remain unknown':
@@ -143,6 +187,11 @@ class Run:
         else:
             lines.append('Liked Songs has no version token; prefix revalidation is required on resume.')
             manifest = manifest + [dict(id='liked', name='Liked Songs')]
+        if s.get('refresh_from'):
+            reused = sum(item.get('status') == 'complete' and bool(item.get('reused_from_created_at'))
+                         for item in s['sources'].values())
+            lines.append(f'Refresh baseline: {s["refresh_from"]}')
+            lines.append(f'Playlists reused from baseline: {reused}')
         lines += ['', 'Sources:']
         for meta in manifest:
             item = s['sources'].get(meta['id'], {})
@@ -280,7 +329,46 @@ class Run:
         self.checkpoint('liked_prefix_matches', count=count)
         return True
 
-    def execute(self, api):
+    def reuse_playlist(self, baseline, key, current, name):
+        db, state, revision = baseline
+        source = state['sources'].get(key, {})
+        count = source.get('count')
+        metadata_total = (current.get('items') or current.get('tracks') or {}).get('total')
+        if (source.get('snapshot_id') != current['snapshot_id']
+                or (metadata_total is not None and metadata_total != count)):
+            return False
+        shape = db.execute(
+            'SELECT COUNT(*), MIN(position), MAX(position) FROM occurrences WHERE source=?',
+            (key,)).fetchone()
+        expected = (count, 0, count - 1) if count else (0, None, None)
+        if shape != expected:
+            return False
+        query = (
+            'SELECT source, position, returned_id, original_id, data FROM occurrences '
+            'WHERE source=? ORDER BY position')
+        self.db.execute('DELETE FROM occurrences WHERE source=?', (key,))
+        with closing(db.execute(query, (key,))) as rows:
+            if source['name'] == name:
+                self.db.executemany('INSERT INTO occurrences VALUES(?,?,?,?,?)', rows)
+            else:
+                for row in rows:
+                    data = json.loads(row[-1])
+                    data['source_name'] = name
+                    self.db.execute('INSERT INTO occurrences VALUES(?,?,?,?,?)',
+                                    (*row[:-1], json.dumps(data, ensure_ascii=False)))
+        # A concurrent update to a partial baseline invalidates the cached source metadata.
+        if db.execute('PRAGMA data_version').fetchone()[0] != revision:
+            raise ValueError('The refresh baseline changed while open. Resume the new audit to recheck it.')
+        self.state['sources'][key] = dict(
+            status='complete', count=count, total=count, next=None, seen=[],
+            metadata=current, completed_at=source['completed_at'], validated_at=utc(),
+            reused_from_created_at=state['created_at'])
+        self.checkpoint('playlist_reused_from_baseline', source=key, count=count,
+                        baseline_created_at=state['created_at'])
+        print(f'Unchanged; reusing from prior audit: {name} ({count:,} placements)', flush=True)
+        return True
+
+    def execute(self, api, baseline=None):
         session_started = time.monotonic()
         s = self.state
         if s.get('cooldown_until', 0) > time.time():
@@ -292,6 +380,8 @@ class Run:
         account = me.get('account_id', me.get('id'))
         if not account or (s.get('account_id') and s['account_id'] != account):
             raise RuntimeError('Account mismatch; no source data changed.')
+        if baseline and baseline[1]['account_id'] != account:
+            raise RuntimeError('Account differs from the refresh baseline; no source data changed.')
         s.update(account_id=account, status='running', last_error=None, cooldown_until=0)
         self.checkpoint('session_started')
         try:
@@ -313,6 +403,8 @@ class Run:
                     if not version:
                         raise RuntimeError('No playlist snapshot ID; cannot safely resume this source.')
                     if 'next' not in source or source.get('metadata', {}).get('snapshot_id') != version:
+                        if baseline and self.reuse_playlist(baseline, key, current, name):
+                            continue
                         self.clear_source(key, current)
                         source = s['sources'][key]
                     source['validated_at'] = utc()
@@ -328,7 +420,7 @@ class Run:
                     if after.get('snapshot_id') != version:
                         self.clear_source(key, after)
                         raise RuntimeError('Playlist changed during capture; checkpoint reset for next resume.')
-                    source.update(status='complete', completed_at=utc(), metadata=after)
+                    source.update(status='complete', completed_at=source.get('completed_at') or utc(), metadata=after)
                     self.checkpoint('source_complete', source=key)
                 except audit.SpotifyRateLimit:
                     raise
@@ -383,6 +475,8 @@ def main(argv=None):
     parser.add_argument('--output', type=Path, default=data_root() / 'backups')
     source = parser.add_mutually_exclusive_group()
     source.add_argument('--resume', type=Path)
+    source.add_argument('--refresh-from', type=Path, metavar='RUN_FOLDER',
+                        help='Start a dated full-library audit, reusing unchanged playlists from this finished audit')
     source.add_argument('--playlist', action='append', type=playlist_id, metavar='LINK_OR_ID',
                         help='Capture only this playlist; repeat for more playlists')
     parser.add_argument('--prepare-only', action='store_true')
@@ -404,7 +498,8 @@ def main(argv=None):
             folder = args.output.resolve() / (datetime.now().strftime('%Y%m%d-%H%M%S') + '-' + secrets.token_hex(3))
             folder.mkdir(parents=True, exist_ok=False)
         with run_lock(folder):
-            run = Run(folder, client_id, args.playlist)
+            run = Run(folder, client_id, args.playlist,
+                      refresh_from=args.refresh_from.resolve() if args.refresh_from else None)
             launcher = f'@echo off\r\ncd /d "{Path(__file__).resolve().parent}"\r\npython resumable_audit.py --resume "{folder}"\r\npause\r\n'
             (folder / 'Resume this audit.cmd').write_text(launcher, encoding='utf-8')
             print('Run folder:', folder, flush=True)
@@ -418,12 +513,23 @@ def main(argv=None):
                 if export_json:
                     run.export_json()
                     return 0
-                raise RuntimeError('This run is complete. Start a fresh run to preserve its history.')
+                raise RuntimeError('This run is complete. Use --refresh-from with this folder for another dated audit.')
             check_cooldown(run.state['client_id'], run.state.get('cooldown_until', 0))
             try:
-                scopes = 'playlist-read-private playlist-read-collaborative' if selected else audit.SCOPES
-                api = audit.Spotify(run.state['client_id'], audit.authorize(run.state['client_id'], scopes))
-                run.execute(api)
+                baseline_path = run.state.get('refresh_from')
+                context = open_refresh_baseline(baseline_path) if baseline_path else nullcontext()
+                with context as baseline:
+                    if baseline:
+                        state = baseline[1]
+                        if state['client_id'] != run.state['client_id']:
+                            raise ValueError('Client ID differs from the refresh baseline. Use the same Spotify app.')
+                        expected = run.state.get('refresh_baseline_created_at')
+                        if expected and state['created_at'] != expected:
+                            raise ValueError('The refresh baseline was replaced. Restore the original run folder.')
+                        run.state['refresh_baseline_created_at'] = state['created_at']
+                    scopes = 'playlist-read-private playlist-read-collaborative' if selected else audit.SCOPES
+                    api = audit.Spotify(run.state['client_id'], audit.authorize(run.state['client_id'], scopes))
+                    run.execute(api, baseline)
             except (Exception, KeyboardInterrupt) as error:
                 current_request = run.state.get('current_request', 'none')
                 run.db.rollback()

@@ -2,7 +2,7 @@
 
 Find every playlist a Spotify track appears in, see where playlists overlap, and compare what changed between captures. Personal Music Library turns playlist and Liked Songs metadata into a local catalog you can query offline.
 
-- **Working today** — Resume interrupted Spotify captures, search track placements, compare snapshots, and export CSVs or a verifiable backup.
+- **Working today** — Resume interrupted Spotify captures, refresh finished audits, search track placements, compare snapshots, and export CSVs or a verifiable backup.
 - **How it works** — Python and SQLite separate resumable capture from historical queries. The catalog preserves playlist order, duplicate placements, and which sources could be read, so incomplete data stays visible.
 - **Try it offline** — Run `python library_demo.py` to compare two fictional snapshots and restore a backup. No Spotify login required.
 
@@ -29,6 +29,7 @@ for the folder pilot and the [roadmap](docs/ROADMAP.md#next-work) for delivery o
 | Need | Current behavior |
 |---|---|
 | Capture Spotify metadata | Read-only, resumable audit with durable SQLite checkpoints |
+| Refresh a finished audit | [Reuse unchanged playlists in a new dated capture](docs/OPERATING_GUIDE.md#refresh-a-finished-audit) with `--refresh-from` |
 | Capture specific playlists | [Pass one link per `--playlist`](docs/OPERATING_GUIDE.md#capture-just-the-playlists-you-choose) and import or preview the result |
 | Browse a small completed capture | Read-only HTML preview with placements, search, and two-playlist set operations |
 | Keep history locally | Import snapshots into a separate SQLite catalog; prior snapshots remain intact |

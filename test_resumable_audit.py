@@ -2,11 +2,13 @@ from pathlib import Path
 from contextlib import closing, redirect_stderr, redirect_stdout
 import io
 import json
+import sqlite3
 import tempfile
 import time
 import unittest
 from unittest.mock import patch
 import audit
+import checkpoint_export
 import library
 from preview_audit import load_trial
 from resumable_audit import Run, check_cooldown, run_lock, cooldown_path, main
@@ -251,3 +253,211 @@ class ResumeTests(unittest.TestCase):
         self.assertIn('pending | P',text)
         self.assertIn('Request at last checkpoint: playlists/p', text)
         self.assertIn('request_failed',(self.folder/'run.log.jsonl').read_text())
+
+
+class RefreshTests(unittest.TestCase):
+    likes = 'me/tracks?limit=50&market=from_token'
+    discovery = 'me/playlists?limit=50'
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.old = self.root / 'original audit'
+        self.output = self.root / 'new audits'
+
+    def responses(self, playlists, likes=None):
+        values = {'me': {'id': 'account'}, self.discovery: page(
+            [{'id': key, 'name': key} for key in playlists]), self.likes: page(likes or [])}
+        values.update({
+            f'playlists/{key}': {'id': key, 'name': key, 'snapshot_id': 'v1'}
+            for key in playlists
+        })
+        return values
+
+    def items(self, key):
+        return f'playlists/{key}/items?limit=50&market=from_token'
+
+    def capture_baseline(self, responses, selected=None):
+        with closing(Run(self.old, API.client_id, selected)) as run, redirect_stdout(io.StringIO()):
+            run.execute(API(responses))
+            return run.state
+
+    def cli(self, api, *args, client_id=API.client_id):
+        with patch('resumable_audit.data_root', return_value=self.root), \
+                patch('audit.authorize', return_value={}) as authorize, \
+                patch('audit.Spotify', return_value=api), redirect_stdout(io.StringIO()) as output:
+            result = main(['--client-id', client_id, '--output', str(self.output), *args])
+        return result, output.getvalue(), authorize.call_count
+
+    def refresh(self, api, *args):
+        return self.cli(api, '--refresh-from', str(self.old), *args)
+
+    def new_folder(self):
+        folder, = self.output.iterdir()
+        return folder
+
+    def test_refresh_reuses_occurrences_and_discovers_current_playlists(self):
+        local = {'is_local': True, 'item': {'uri': 'spotify:local:Artist:Album:Song:123'}}
+        raw = [entry('repeat'), local, {'item': None}, entry('repeat')]
+        original = self.responses(['same', 'changed', 'removed', 'unreadable', 'empty'], [entry('old-like')])
+        original.update({self.items('same'): page(raw), self.items('changed'): page([entry('old')]),
+                         self.items('removed'): page([entry('gone')]),
+                         self.items('unreadable'): page([entry('private')]), self.items('empty'): page([])})
+        old_state = self.capture_baseline(original)
+        old_db = self.old / 'library.sqlite'
+        original_bytes = old_db.read_bytes()
+        current = self.responses(['added', 'same', 'changed', 'unreadable', 'empty'], [entry('new-like')])
+        current.update({self.items('added'): page([entry('added')]),
+                        self.items('changed'): page([entry('new')]),
+                        'playlists/changed': {'id': 'changed', 'name': 'Changed', 'snapshot_id': 'v2'},
+                        'playlists/same': {'id': 'same', 'name': 'Renamed', 'snapshot_id': 'v1'},
+                        'playlists/unreadable': RuntimeError('HTTP 403')})
+        api = API(current)
+        result, output, _ = self.refresh(api, '--export-json')
+        self.assertEqual(result, 2, output)
+        self.assertEqual(api.calls, ['me', self.discovery, 'playlists/added', self.items('added'),
+                                    'playlists/added', 'playlists/same', 'playlists/changed',
+                                    self.items('changed'), 'playlists/changed',
+                                    'playlists/unreadable', 'playlists/empty', self.likes])
+        self.assertEqual(original_bytes, old_db.read_bytes())
+        folder = self.new_folder()
+        exported = json.loads((folder / 'snapshot.json').read_text(encoding='utf-8'))
+        saved = checkpoint_export.snapshot(folder / 'library.sqlite')
+        self.assertNotEqual(saved['created_at'], old_state['created_at'])
+        self.assertEqual([p['metadata']['id'] for p in saved['playlists']], [
+            'added', 'same', 'changed', 'unreadable', 'empty'])
+        coverage = saved['checkpoint']['sources']
+        self.assertEqual(coverage['unreadable']['status'], 'failed')
+        self.assertEqual(coverage['empty']['provider_total'], 0)
+        self.assertEqual(coverage['same']['completed_at'], old_state['sources']['same']['completed_at'])
+        self.assertGreater(coverage['same']['validated_at'], coverage['same']['completed_at'])
+        self.assertEqual(coverage['same']['reused_from_created_at'], old_state['created_at'])
+        self.assertEqual(exported['playlists'][1]['reused_from_created_at'], old_state['created_at'])
+        rows = [row for row in saved['occurrences'] if row['source'] == 'same']
+        self.assertEqual([(row['position'], row['source_name'], row['raw']) for row in rows],
+                         [(position, 'Renamed', item) for position, item in enumerate(raw)])
+        self.assertEqual({row['returned_id'] for row in saved['occurrences'] if row['source'] != 'same'},
+                         {'added', 'new', 'new-like'})
+        with closing(library.connect(self.root / 'catalog.sqlite', write=True)) as catalog:
+            before = library.import_snapshot(catalog, checkpoint_export.snapshot(old_db), 'Baseline')
+            after = library.import_snapshot(catalog, saved, 'Refresh')
+            self.assertNotEqual(before, after)
+
+    def test_partial_baseline_and_inconsistent_counts_are_recaptured(self):
+        values = self.responses(['failed', 'missing_row', 'different_total', 'same'])
+        values['playlists/failed'] = RuntimeError('HTTP 403')
+        for key in ['missing_row', 'different_total', 'same']:
+            values[self.items(key)] = page([entry('old')])
+        self.assertEqual(self.capture_baseline(values)['status'], 'partial')
+        database = self.old / 'library.sqlite'
+        with closing(sqlite3.connect(database)) as db, db:
+            db.execute("DELETE FROM occurrences WHERE source='missing_row'")
+        current = self.responses(['failed', 'missing_row', 'different_total', 'same'])
+        current['playlists/different_total']['items'] = {'total': 2}
+        current[self.items('different_total')] = page([entry('new'), entry('also-new')])
+        for key in ['failed', 'missing_row']:
+            current[self.items(key)] = page([entry('new')])
+        result, output, _ = self.refresh(API(current))
+        self.assertEqual(result, 0, output)
+        saved = checkpoint_export.snapshot(self.new_folder() / 'library.sqlite')
+        self.assertEqual([key for key, source in saved['checkpoint']['sources'].items()
+                          if source.get('reused_from_created_at')], ['same'])
+
+    def test_interrupted_copy_rolls_back_and_resume_keeps_progress(self):
+        original = self.responses(['first', 'second'])
+        for key in ['first', 'second']:
+            original[self.items(key)] = page([entry(key)])
+        self.capture_baseline(original)
+        checkpoint = Run.checkpoint
+
+        def interrupt(run, event, **fields):
+            if event == 'playlist_reused_from_baseline' and fields['source'] == 'second':
+                raise KeyboardInterrupt
+            return checkpoint(run, event, **fields)
+
+        with patch.object(Run, 'checkpoint', interrupt):
+            result, output, _ = self.refresh(API(self.responses(['first', 'second'])))
+        self.assertEqual(result, 1, output)
+        folder = self.new_folder()
+        saved = checkpoint_export.snapshot(folder / 'library.sqlite')
+        self.assertEqual([row['source'] for row in saved['occurrences']], ['first'])
+        self.assertEqual(saved['checkpoint']['sources']['second']['status'], 'pending')
+        events = folder / 'run.log.jsonl'
+        api = API(self.responses(['first', 'second']))
+        del api.responses[self.discovery]
+        result, output, _ = self.cli(api, '--resume', str(folder))
+        self.assertEqual(result, 0, output)
+        self.assertEqual(api.calls, ['me', 'playlists/second', 'playlists/first', self.likes])
+        self.assertEqual(events.read_text(encoding='utf-8').count('playlist_reused_from_baseline'), 2)
+        self.assertEqual(len(checkpoint_export.snapshot(folder / 'library.sqlite')['occurrences']), 2)
+
+    def test_wrong_app_and_account_cannot_reuse_rows(self):
+        self.capture_baseline(self.responses([]))
+        api = API({})
+        result, output, auth_calls = self.cli(api, '--refresh-from', str(self.old), client_id='b' * 32)
+        self.assertEqual(result, 1)
+        self.assertIn('Client ID differs', output)
+        self.assertEqual(auth_calls, 0)
+        self.assertEqual(api.calls, [])
+        api = API({'me': {'id': 'other-account'}})
+        result, output, _ = self.refresh(api)
+        self.assertEqual(result, 1)
+        self.assertIn('Account differs', output)
+        self.assertEqual(api.calls, ['me'])
+
+    def test_completed_refresh_is_a_standalone_baseline_for_the_following_week(self):
+        original = self.responses(['same'], [entry('week-one')])
+        original[self.items('same')] = page([entry('saved')])
+        old_state = self.capture_baseline(original)
+        week_two = API(self.responses(['same'], [entry('week-two')]))
+        result, output, _ = self.refresh(week_two)
+        self.assertEqual(result, 0, output)
+        baseline = self.new_folder()
+        (self.old / 'library.sqlite').unlink()
+        week_three = API(self.responses(['same'], [entry('week-three')]))
+        result, output, _ = self.cli(week_three, '--refresh-from', str(baseline))
+        self.assertEqual(result, 0, output)
+        self.assertEqual(week_three.calls, ['me', self.discovery, 'playlists/same', self.likes])
+        new, = set(self.output.iterdir()) - {baseline}
+        saved = checkpoint_export.snapshot(new / 'library.sqlite')
+        source = saved['checkpoint']['sources']['same']
+        prior = checkpoint_export.snapshot(baseline / 'library.sqlite')
+        self.assertEqual(source['reused_from_created_at'], prior['created_at'])
+        self.assertEqual(source['completed_at'], old_state['sources']['same']['completed_at'])
+        self.assertEqual([row['returned_id'] for row in saved['occurrences']], ['week-three', 'saved'])
+
+    def test_concurrently_changed_baseline_does_not_publish_copied_rows(self):
+        original = self.responses(['same'])
+        original[self.items('same')] = page([entry('saved')])
+        self.capture_baseline(original)
+        api = API(self.responses(['same']))
+        get = api.get
+
+        def edit_baseline(path):
+            if path == 'playlists/same':
+                with closing(sqlite3.connect(self.old / 'library.sqlite')) as db, db:
+                    db.execute("UPDATE occurrences SET data='{}' WHERE source='same'")
+            return get(path)
+
+        with patch.object(api, 'get', side_effect=edit_baseline):
+            result, output, _ = self.refresh(api)
+        self.assertEqual(result, 1)
+        self.assertIn('refresh baseline changed while open', output)
+        saved = checkpoint_export.snapshot(self.new_folder() / 'library.sqlite')
+        self.assertEqual(saved['occurrences'], [])
+        self.assertEqual(saved['checkpoint']['sources']['same']['status'], 'pending')
+
+    def test_unfinished_or_selected_baseline_is_rejected_before_authorization(self):
+        with closing(Run(self.old, API.client_id, ['p'])):
+            result, output, auth_calls = self.refresh(API({}))
+        self.assertEqual(result, 1)
+        self.assertIn('finished full-library audit', output)
+        self.assertEqual(auth_calls, 0)
+        self.capture_baseline({'me': {'id': 'account'},
+                               'playlists/p': {'snapshot_id': 'v1'},
+                               self.items('p'): page([])}, selected=['p'])
+        result, output, auth_calls = self.refresh(API({}))
+        self.assertEqual(result, 1)
+        self.assertIn('finished full-library audit', output)
+        self.assertEqual(auth_calls, 0)

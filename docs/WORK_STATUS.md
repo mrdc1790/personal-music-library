@@ -12,8 +12,19 @@ Routine checkpoints no longer write the large `run-state.json` mirror, and
 individual request attempts log activity without forcing a database save.
 Existing runs resume from the same database. Explicit JSON exports remain
 available. See [scan and resume](OPERATING_GUIDE.md#scan-and-resume).
+
 Offline tests cover resume order and checkpoint writes. The live speedup was
 not measured.
+
+## November 27, 2026 — incremental Spotify audit refresh
+
+`python audit.py --refresh-from RUN_FOLDER` creates a dated full-library
+audit from a finished SQLite run. It rediscovers current playlists, reuses
+complete same-version placements, fetches new or changed sources, and
+captures Liked Songs again. The baseline stays read-only. Offline tests cover
+request scope, retained duplicates and local entries, failed coverage,
+account and app checks, and rollback and resume of a playlist copy.
+See the [operating guide](OPERATING_GUIDE.md#refresh-a-finished-audit).
 
 ## November 27, 2026 — availability in saved comparisons
 

@@ -8,6 +8,7 @@
 | Browse completed real sources | `Preview saved music.cmd` |
 | Start a read-only capture | `Start audit.cmd` or `python audit.py --client-id YOUR_CLIENT_ID` |
 | Resume an interrupted capture | `Resume this audit.cmd` in its run folder or `python audit.py --resume 'C:\path\to\run'` |
+| Refresh a finished audit | [Start a dated refresh](#refresh-a-finished-audit) with `python audit.py --refresh-from 'C:\path\to\run'` |
 | Build a historical catalog | `python library.py import 'C:\path\to\snapshot.json'` |
 | Alter Spotify memberships | Read [Migration](MIGRATION.md); catalog commands never do this |
 
@@ -81,6 +82,43 @@ capture or a resume file. `--resume --export-json` still attempts an
 authenticated resume on an unfinished run.
 
 On resume, the audit processes unfinished playlists first, then revalidates completed playlists. Progress labels show each playlist's original position in the discovery list. An unchanged interrupted playlist continues from its committed offset, unchanged completed playlists reuse captured rows, and changed playlists are recaptured individually. Liked Songs runs after the playlist pass. It has no equivalent playlist snapshot token, so its saved prefix is revalidated using identity, URI, `added_at`, local flag, and total. A mismatch resets Liked Songs only. The run database is authoritative. A process lock and persisted per-client-ID cooldown prevent conflicting resumes. Restart the scanner manually after it exits.
+
+### Refresh a finished audit
+
+For the next weekly capture, pass the folder printed by your previous
+full-library audit. Sign in with the same Spotify account and app.
+
+```powershell
+python audit.py --refresh-from 'C:\path\to\finished-run'
+```
+
+The command creates a separate dated run under the usual backups directory
+and reads the baseline database in read-only mode. A finished full-library
+run with failed playlists can serve as the baseline. Its playlist discovery
+and Liked Songs capture must have finished. If your current audit is still in
+progress, resume it first.
+
+The refresh lists your current playlists and checks each playlist's metadata.
+If the saved capture is complete and the snapshot ID still matches, the new
+run copies the saved placements locally, preserving order, repeats, local
+tracks, and missing entries returned by Spotify. New playlists, changed
+versions, and playlists without complete compatible evidence are fetched
+normally. Playlists absent from current discovery stay in the old audit.
+A playlist whose metadata cannot be read or lacks a snapshot ID is recorded
+as failed coverage.
+
+Liked Songs are read again each week because Spotify supplies no equivalent
+version token. Expect time savings mainly from unchanged playlists with many
+tracks. Reused rows carry forward the original item metadata, including
+playability and relinking evidence as observed during the earlier capture.
+The checkpoint records the original capture time separately from the latest
+playlist snapshot validation. For fresh item metadata throughout the
+library, start a full capture with `python audit.py`.
+
+If a refresh stops, use **Resume this audit.cmd** inside the **new** run
+folder. Keep the baseline folder available until the refresh finishes. The
+new run has its own SQLite data and can be previewed and exported independently
+after it finishes. Use the resulting folder as next week's baseline.
 
 ### Capture just the playlists you choose
 

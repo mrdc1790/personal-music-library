@@ -50,6 +50,8 @@ def snapshot(database):
                 completed_at=source.get("completed_at"),
                 validated_at=source.get("validated_at"), error=source.get("error"),
             )
+            if source.get("reused_from_created_at"):
+                coverage[key]["reused_from_created_at"] = source["reused_from_created_at"]
             if key != "liked":
                 playlists.append(dict(metadata=source.get("metadata") or manifest[key], exported=complete))
 
