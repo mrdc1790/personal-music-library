@@ -147,7 +147,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('session', type=Path, nargs='?', help='Spotifast session.json; auto-detect on Windows when omitted')
     group = p.add_mutually_exclusive_group(required=True)
-    group.add_argument('--account', help='Must equal the account_id in your audit run-state.json')
+    group.add_argument('--account', help='Must equal the account_id in your audit SQLite checkpoint')
     group.add_argument('--run', type=Path, help='Get the expected account from this audit folder')
     group.add_argument('--latest-run', action='store_true', help='Use the newest audit in the default backup folder')
     p.add_argument('--database', type=Path, default=data_root() / 'hierarchy.sqlite')

@@ -1,7 +1,7 @@
 """Durable read-only audit. Source checkpoints and rows commit together in SQLite."""
 import argparse
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 import os
@@ -127,11 +127,10 @@ class Run:
             stream.write(json.dumps(record, ensure_ascii=False) + '\n')
 
     def write_status(self):
-        audit.write_json(self.folder / 'run-state.json', self.state)
         s = self.state
         lines = ['Personal Music Library — resumable audit', 'Status: ' + s['status'],
                  'Updated: ' + s.get('updated_at', ''), 'Folder: ' + str(self.folder),
-                 'Current request: ' + s.get('current_request', 'none'),
+                 'Request at last checkpoint: ' + s.get('current_request', 'none'),
                  'Last failure: ' + (s.get('last_error') or 'none')]
         if s.get('cooldown_until', 0) > time.time():
             lines.append('Do not resume before: ' + datetime.fromtimestamp(s['cooldown_until'], timezone.utc).astimezone().isoformat())
@@ -174,7 +173,6 @@ class Run:
         query = parse_qs(parsed.query)
         location = parsed.path + ' ' + urlencode({k: query[k][0] for k in ('offset', 'limit') if k in query})
         self.state['current_request'] = location
-        self.save()
         self.event('request', endpoint=location)
         try:
             value = api.get(path)
@@ -208,8 +206,10 @@ class Run:
                 raise RuntimeError('Playlist discovery count mismatch.')
             self.checkpoint('discovery_page', count=len(s['manifest']))
 
-    def collect(self, api, key, name):
+    def collect(self, api, key, name, label, session_started):
         source = self.state['sources'][key]
+        started = time.monotonic()
+        initial_count = source['count']
         while source['next']:
             path = source['next']
             if path in source['seen']:
@@ -241,7 +241,14 @@ class Run:
             source.update(count=count, total=total, next=page.get('next'), status='capturing')
             source['seen'].append(path)
             self.checkpoint('page_saved', source=key, count=count, total=total)
-            print(f'{name}: {count:,}/{total:,} placements checkpointed.', flush=True)
+            now = time.monotonic()
+            elapsed = timedelta(seconds=int(now - session_started))
+            progress = f'{count:,}/{total:,} placements checkpointed'
+            estimated = ''
+            if count > initial_count and count < total:
+                remaining = (now - started) * (total - count) / (count - initial_count)
+                estimated = f' | ~{timedelta(seconds=round(remaining))} left in source'
+            print(f'[{label} | session {elapsed}] {name}: {progress}{estimated}', flush=True)
 
     def validate_liked_prefix(self, api):
         source = self.state['sources']['liked']
@@ -274,6 +281,7 @@ class Run:
         return True
 
     def execute(self, api):
+        session_started = time.monotonic()
         s = self.state
         if s.get('cooldown_until', 0) > time.time():
             raise RuntimeError('Cooldown has not expired. See RUN STATUS.txt; no API request made.')
@@ -290,7 +298,12 @@ class Run:
             selected = s.get('selected_playlists')
             if not selected:
                 self.discover(api)
-            for meta in s['manifest']:
+            playlist_total = len(s['manifest'])
+            # Keep discovery order in the manifest and within each work group.
+            work = sorted(enumerate(s['manifest'], 1),
+                          key=lambda item: s['sources'].get(item[1]['id'], {}).get('status') == 'complete')
+            for index, meta in work:
+                label = f'Playlist {index:,}/{playlist_total:,}'
                 key, name = meta['id'], meta.get('name', meta['id'])
                 source = s['sources'].get(key, {})
                 try:
@@ -310,7 +323,7 @@ class Run:
                         continue
                     # An inaccessible source keeps its checkpoint but loses trusted coverage.
                     source.pop('error', None)
-                    self.collect(api, key, name)
+                    self.collect(api, key, name, label, session_started)
                     after = self.request(api, f'playlists/{key}')
                     if after.get('snapshot_id') != version:
                         self.clear_source(key, after)
@@ -332,16 +345,19 @@ class Run:
                     self.clear_source('liked')
                     liked = s['sources']['liked']
                     print('Liked Songs changed: recapturing likes only. Playlist checkpoints retained.', flush=True)
-                self.collect(api, 'liked', 'Liked Songs')
+                label = f'After {playlist_total:,} playlists'
+                self.collect(api, 'liked', 'Liked Songs', label, session_started)
                 liked.update(status='complete', completed_at=utc())
             failed = any(x.get('status') != 'complete' for x in s['sources'].values())
             s['status'] = 'partial' if failed else 'completed API export; hidden original IDs remain unknown'
             self.checkpoint('session_finished')
         except BaseException as error:
+            current_request = self.state.get('current_request', 'none')
             self.db.rollback()
             # Reload committed state in case an interruption happened mid-page.
             self.state = json.loads(self.db.execute('SELECT data FROM run_state WHERE id=1').fetchone()[0])
-            self.state.update(status='paused', last_error=str(error) or type(error).__name__)
+            self.state.update(status='paused', last_error=str(error) or type(error).__name__,
+                              current_request=current_request)
             if isinstance(error, audit.SpotifyRateLimit):
                 self.state['cooldown_until'] = getattr(error, 'retry_at', time.time() + 60)
             self.checkpoint('session_paused', error=self.state['last_error'])
@@ -409,9 +425,11 @@ def main(argv=None):
                 api = audit.Spotify(run.state['client_id'], audit.authorize(run.state['client_id'], scopes))
                 run.execute(api)
             except (Exception, KeyboardInterrupt) as error:
+                current_request = run.state.get('current_request', 'none')
                 run.db.rollback()
                 run.state = json.loads(run.db.execute('SELECT data FROM run_state WHERE id=1').fetchone()[0])
-                run.state.update(status='paused', last_error=str(error) or type(error).__name__)
+                run.state.update(status='paused', last_error=str(error) or type(error).__name__,
+                                 current_request=current_request)
                 if isinstance(error, audit.SpotifyRateLimit):
                     run.state['cooldown_until'] = error.retry_at
                 run.checkpoint('session_stopped', error=run.state['last_error'])

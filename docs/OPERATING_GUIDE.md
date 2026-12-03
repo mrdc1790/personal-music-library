@@ -45,7 +45,20 @@ python audit.py --resume 'C:\path\to\run'
 python audit.py --resume 'C:\path\to\run' --status
 ```
 
-`RUN STATUS.txt` and `run.log.jsonl` are readable mirrors. A changed or unreadable source remains coverage evidence, not an empty playlist. A run is a set of timed source observations, not an atomic account-wide snapshot. After a completed audit, produce the large legacy export required by the catalog importer:
+`library.sqlite` commits each captured page together with its resume offset.
+Use `RUN STATUS.txt` for the last committed progress, `status-summary.json`
+for counts, and `run.log.jsonl` for request activity between checkpoints.
+
+The updated scanner never creates or refreshes `run-state.json`. Existing
+copies stay on disk and become stale once the updated scanner runs. The old
+scanner rewrote this file at every checkpoint, even when reusing an unchanged
+playlist. One full run's copy reached 1.38 GB. SQLite still saves the full
+checkpoint at commit time. A scanner already running picks up the change on
+its next launch. Use the same run folder when resuming.
+
+A run is a set of timed source observations. Changed or unreadable sources
+retain their coverage status. After a completed audit, use the following command
+to write a separate `snapshot.json` for the catalog importer:
 
 ```powershell
 python audit.py --resume 'C:\path\to\completed-run' --export-json
@@ -67,7 +80,7 @@ that require complete coverage. This is an importable observation, not a new
 capture or a resume file. `--resume --export-json` still attempts an
 authenticated resume on an unfinished run.
 
-On resume, unchanged completed playlists reuse captured rows; an unchanged interrupted playlist continues from its committed offset; a changed playlist is recaptured by itself. Liked Songs has no equivalent playlist snapshot token, so its saved prefix is revalidated using identity, URI, `added_at`, local flag, and total. A mismatch resets Liked Songs only. Do not edit checkpoint files: the run database is authoritative. A process lock and persisted per-client-ID cooldown prevent conflicting resumes; nothing wakes or continues automatically after the scanner exits.
+On resume, the audit processes unfinished playlists first, then revalidates completed playlists. Progress labels show each playlist's original position in the discovery list. An unchanged interrupted playlist continues from its committed offset, unchanged completed playlists reuse captured rows, and changed playlists are recaptured individually. Liked Songs runs after the playlist pass. It has no equivalent playlist snapshot token, so its saved prefix is revalidated using identity, URI, `added_at`, local flag, and total. A mismatch resets Liked Songs only. The run database is authoritative. A process lock and persisted per-client-ID cooldown prevent conflicting resumes. Restart the scanner manually after it exits.
 
 ### Capture just the playlists you choose
 

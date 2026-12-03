@@ -52,15 +52,18 @@ class SelectedPlaylistTests(unittest.TestCase):
             root = Path(temporary)
             with patch('resumable_audit.data_root', return_value=root), \
                     patch('audit.authorize', return_value={}) as authorize, \
-                    patch('audit.Spotify', return_value=api), redirect_stdout(io.StringIO()):
+                    patch('audit.Spotify', return_value=api), redirect_stdout(io.StringIO()) as output:
                 result = main(['--client-id', API.client_id, '--output', str(root),
                                '--playlist', f'https://open.spotify.com/intl-en/playlist/{a}?si=example',
                                '--playlist', f'spotify:playlist:{b}'])
             self.assertEqual(result, 0)
+            self.assertRegex(output.getvalue(), r'\[Playlist 1/2 \| session \d+:\d{2}:\d{2}\] First: 4/4 placements checkpointed')
+            self.assertRegex(output.getvalue(), r'\[Playlist 2/2 \| session \d+:\d{2}:\d{2}\] Second: 2/2 placements checkpointed')
             authorize.assert_called_once_with(API.client_id, 'playlist-read-private playlist-read-collaborative')
             self.assertEqual(api.calls, ['me', f'playlists/{a}', first, f'playlists/{a}',
                                          f'playlists/{b}', second, f'playlists/{b}'])
             folder, = root.iterdir()
+            self.assertFalse((folder / 'run-state.json').exists())
             saved = json.loads((folder / 'snapshot.json').read_text(encoding='utf-8'))
             self.assertEqual(saved['selected_playlists'], [a, b])
             self.assertFalse(saved['liked_exported'])
@@ -95,14 +98,19 @@ class SelectedPlaylistTests(unittest.TestCase):
                 run.execute(API(responses))
                 self.assertEqual(run.state['status'], 'partial')
                 self.assertFalse(run.snapshot()['playlists'][1]['exported'])
+            legacy = Path(temporary) / 'run-state.json'
+            legacy.write_text('{"version": 1}', encoding='utf-8')
             responses.update({f'playlists/{b}': {'id': b, 'name': 'Second', 'snapshot_id': 'v1'},
                               second: page([entry('b')])})
             resumed = API(responses)
-            with closing(Run(temporary)) as run:
+            with closing(Run(temporary)) as run, redirect_stdout(io.StringIO()) as output:
                 run.execute(resumed)
                 self.assertTrue(run.state['status'].startswith('completed'))
+                self.assertEqual([playlist['metadata']['id'] for playlist in run.snapshot()['playlists']], [a, b])
                 self.assertEqual([row['returned_id'] for row in run.rows], ['a', 'b'])
-            self.assertEqual(resumed.calls, ['me', f'playlists/{a}', f'playlists/{b}', second, f'playlists/{b}'])
+            self.assertIn('[Playlist 2/2 |', output.getvalue())
+            self.assertEqual(resumed.calls, ['me', f'playlists/{b}', second, f'playlists/{b}', f'playlists/{a}'])
+            self.assertEqual(legacy.read_text(encoding='utf-8'), '{"version": 1}')
 
     def test_cli_rejects_other_links_and_duplicate_selection(self):
         for args in (
@@ -164,6 +172,15 @@ class ResumeTests(unittest.TestCase):
         self.run.execute(api)
         self.assertEqual(api.calls.count('playlists/p'), 1)
         self.assertEqual(len(self.run.rows), 1)
+    def test_request_logging_does_not_write_a_checkpoint(self):
+        api = API(self.base())
+        with patch.object(self.run, 'save', wraps=self.run.save) as save:
+            self.run.request(api, 'me')
+        save.assert_not_called()
+        self.assertEqual(self.run.state['current_request'], 'me ')
+        log = (self.folder / 'run.log.jsonl').read_text(encoding='utf-8')
+        self.assertEqual([json.loads(line)['event'] for line in log.splitlines()],
+                         ['request', 'request_succeeded'])
     def test_likes_same_total_shift_is_detected(self):
         r = self.base()
         r['playlists/p/items?limit=50&market=from_token'] = page([])
@@ -232,4 +249,5 @@ class ResumeTests(unittest.TestCase):
         self.assertIn('Do not resume before',text)
         self.assertIn('HTTP 429', text)
         self.assertIn('pending | P',text)
+        self.assertIn('Request at last checkpoint: playlists/p', text)
         self.assertIn('request_failed',(self.folder/'run.log.jsonl').read_text())

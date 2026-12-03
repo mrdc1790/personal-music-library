@@ -1,5 +1,20 @@
 # Work status
 
+## November 30, 2026 — resume order and checkpoint writes
+
+The resumable audit now works through unfinished playlists before revalidating
+completed ones. The manifest and playlist numbers retain discovery order.
+Liked Songs still follows the playlist pass. This lets a resumed scan reach
+unfinished work without first rechecking every completed playlist.
+
+SQLite still commits captured rows and their checkpoint in one transaction.
+Routine checkpoints no longer write the large `run-state.json` mirror, and
+individual request attempts log activity without forcing a database save.
+Existing runs resume from the same database. Explicit JSON exports remain
+available. See [scan and resume](OPERATING_GUIDE.md#scan-and-resume).
+Offline tests cover resume order and checkpoint writes. The live speedup was
+not measured.
+
 ## November 27, 2026 — availability in saved comparisons
 
 Filter a saved comparison for greyed-out or restricted placements, unknown
