@@ -31,9 +31,29 @@ def sample_snapshots():
     return first, second
 
 
+def sample_migrator_snapshot():
+    snapshot, _ = sample_snapshots()
+    playlist_ids = {name: str(i) * 22 for i, name in enumerate(("Chill", "Festival", "AllLeaks"), 1)}
+    snapshot["account_id"] = "synthetic-account"
+    snapshot["api_mode"] = "development"
+    for entry in snapshot["playlists"]:
+        meta = entry["metadata"]
+        meta["id"] = playlist_ids[meta["id"]]
+    for row in snapshot["occurrences"]:
+        row["source"] = playlist_ids.get(row["source"], row["source"])
+    snapshot["liked_exported"] = True
+    snapshot["checkpoint"] = dict(
+        discovery_complete=True, discovery_total=3,
+        sources={key: dict(status="complete", provider_total=total)
+                 for key, total in zip([*playlist_ids.values(), "liked"], [3, 2, 1, 2])},
+    )
+    return snapshot
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--migrator-handoff", action="store_true", help="Also write a handoff for the migrator's synthetic browser")
     args = parser.parse_args()
     folder = args.output or Path("backups") / ("catalog-demo-" + secrets.token_hex(4))
     folder.mkdir(parents=True, exist_ok=False)
@@ -49,6 +69,14 @@ def main():
         library.backup(db, folder / "catalog-backup.zip")
         changes = library.compare(db, a, b)
     library.restore(folder / "catalog-backup.zip", folder / "restored-catalog.sqlite")
+    if args.migrator_handoff:
+        from migrator_handoff import export
+
+        with closing(library.connect(folder / "migrator-catalog.sqlite", write=True)) as db:
+            sid = library.import_snapshot(db, sample_migrator_snapshot(), "Synthetic migrator demo")
+            document = export(db, sid, "A" * 22, "B" * 22)
+        audit.write_json(folder / "migrator-handoff.json", document)
+        print("Browser handoff fixture:", (folder / "migrator-handoff.json").resolve())
     print("OFFLINE DEMO - synthetic music, not your Spotify account")
     print("Chill AND Festival:", ", ".join(r["title"] for r in shared))
     print("Chill NOT Festival:", ", ".join(r["title"] for r in unique))

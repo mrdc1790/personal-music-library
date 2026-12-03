@@ -35,6 +35,28 @@ CSV files, database, and tested backup/restore: <a new folder under backups>
 
 Open `csv/songs_with_playlists.csv` inside the printed folder to see the reverse membership list. Open `csv/duplicate_occurrences.csv` to see Moonrise twice in Chill. `catalog-backup.zip` and `restored-catalog.sqlite` demonstrate a completed local restore.
 
+## Review a saved track pair in the browser migrator
+
+```powershell
+python library.py snapshots
+python library.py export-migrator SOURCE_TRACK_ID DESTINATION_TRACK_ID --snapshot 1 --output "$env:TEMP\track-handoff.json"
+```
+
+Use your selected snapshot number, two different 22-character track IDs, and a
+new destination filename. In the connected migrator, expand **Review a saved
+catalog handoff** and select the JSON. It shows the capture date, historical
+matches and positions, and incomplete sources. Keep the file private because
+it contains the account reference and playlist and track evidence. Build a
+fresh preview separately when you want to review a current repair.
+
+For a fully offline walkthrough, run `python library_demo.py --migrator-handoff`.
+In the migrator checkout, run `npm run test:browser` and open the printed localhost
+URL. Choose the demo's printed `migrator-handoff.json` file. Expect two source
+occurrences at positions 1 and 3 in **Chill**, plus an existing destination at
+position 2. **AllLeaks** has a local reference and zero matching tracks. **Liked
+Songs** appears with its own historical membership. Import leaves the synthetic
+fixture's request count unchanged.
+
 ## Step through it yourself
 
 Run from the project directory. Use this dedicated example database, not your real catalog:

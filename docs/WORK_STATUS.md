@@ -1,5 +1,15 @@
 # Work status
 
+## December 3, 2026 — historical migrator handoff
+
+Use `library.py export-migrator` to export an exact track pair and its saved
+placement evidence from an imported snapshot. The browser checks the file
+against the verified Spotify account and shows historical observations with
+zero import requests. The [worked example](EXAMPLES.md#review-a-saved-track-pair-in-the-browser-migrator)
+covers duplicate source placements, an existing destination, and Liked Songs.
+All 133 catalog tests passed. The browser opened the generated fixture in
+Chrome with zero additional requests.
+
 ## November 30, 2026 — resume order and checkpoint writes
 
 The resumable audit now works through unfinished playlists before revalidating

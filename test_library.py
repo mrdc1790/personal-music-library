@@ -12,7 +12,7 @@ from unittest.mock import patch
 import zipfile
 
 import library as lib
-from library_demo import sample_snapshots
+from library_demo import sample_migrator_snapshot, sample_snapshots
 import logical_playlists
 import song_stats
 import view_catalog
@@ -27,6 +27,38 @@ class CatalogTests(unittest.TestCase):
         self.addCleanup(self.db.close)
         self.before, self.after = sample_snapshots()
         self.a = lib.import_snapshot(self.db, self.before, "first")
+
+    def test_migrator_handoff_cli_preserves_partial_coverage_and_placement_identity(self):
+        snapshot = sample_migrator_snapshot()
+        snapshot["access_token"] = "private-token"
+        snapshot["checkpoint"]["sources"]["2" * 22].update(
+            status="failed", provider_total=3, error="HTTP 403 private request details",
+        )
+        snapshot["playlists"][1]["exported"] = False
+        snapshot["occurrences"][2]["original_id"] = "C" * 22
+        catalog = self.folder / "migrator.sqlite"
+        with closing(lib.connect(catalog, write=True)) as db:
+            sid = lib.import_snapshot(db, snapshot, "handoff")
+        output = self.folder / "handoff.json"
+        argv = ["library.py", "--db", str(catalog), "export-migrator", "A" * 22, "B" * 22,
+                "--snapshot", str(sid), "--output", str(output)]
+        with patch("sys.argv", argv):
+            self.assertEqual(lib.main(), 0)
+            with redirect_stderr(StringIO()):
+                self.assertEqual(lib.main(), 1)
+        raw = output.read_text(encoding="utf-8")
+        self.assertNotIn("private", raw)
+        self.assertNotIn("client_id", raw)
+        report = json.loads(raw)
+        self.assertEqual(report["discovery"]["coverage"], "complete")
+        sources = {source["id"]: source for source in report["sources"]}
+        self.assertEqual(sources["2" * 22]["coverage"], "failed")
+        self.assertEqual(sources["2" * 22]["observed_count"], 2)
+        self.assertEqual(sources["2" * 22]["failure"], {"http_status": 403})
+        self.assertEqual([r["position"] for r in sources["1" * 22]["occurrences"]], [0, 1, 2])
+        self.assertEqual(sources["1" * 22]["occurrences"][2]["original_id"], "C" * 22)
+        self.assertEqual(sources["3" * 22]["occurrences"][0]["identity_basis"], "local_metadata_reference")
+        self.assertIsNone(sources["liked"]["version"])
 
     def test_view_keeps_placeholder_like_labels_and_paths_literal(self):
         catalog = self.folder / '__DATA__ & catalog.sqlite'

@@ -78,8 +78,10 @@ separately when additional coverage is needed and any cooldown has elapsed.
    in stages. Retain raw occurrences and separate genuine versions. Use
    permitted, source-dated enrichment for musical and DJ views.
 
-The [versioned migrator handoff](CATALOG_MIGRATOR_ROADMAP.md) is a later repair
-project. Near-capacity repairs need a fresh headroom check before additions.
+The [versioned migrator handoff](CATALOG_MIGRATOR_ROADMAP.md) supports historical
+track-pair review. Outcome exchange, live pilot measurements, and version-verified
+preview reuse remain follow-up work. Near-capacity repairs need a fresh headroom
+check before additions.
 
 A small authorized local-audio/DJ pilot can progress independently of complete
 Spotify coverage or the migration bridge: agree on a useful tag vocabulary,

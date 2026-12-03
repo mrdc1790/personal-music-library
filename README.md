@@ -93,7 +93,7 @@ there; the catalog and DJ workflows do not depend on it.
 | [Library intelligence](docs/LIBRARY_INTELLIGENCE.md) | Assess continuing refresh, multi-playlist queries, enrichment, DJ suggestions, and artist/album placement |
 | [DJ library workflow](docs/DJ_LIBRARY_WORKFLOW.md) | Plan tagging, rekordbox delivery, preparation preservation, and optional Obsidian use |
 | [Historical observations](docs/HISTORICAL_OBSERVATIONS.md) | Review dated count/recovery evidence without confusing it for current coverage |
-| [Integration design](docs/INTEGRATION_DESIGN.md) | Plan the migrator discovery handoff, folder adapter, and smart collections |
+| [Integration design](docs/INTEGRATION_DESIGN.md) | Review the migrator handoff, folder adapter, and smart collections |
 | [Storage decision](docs/STORAGE_DECISION.md) | Distinguish capture SQLite, historical catalog SQLite, browser recovery data, and future query optimization |
 | [Reference projects](docs/REFERENCE_PROJECTS.md) | Compare Spotify Dedup and Spotify Song Relinker against our identity, local-file, and preservation requirements |
 
@@ -108,10 +108,9 @@ The earlier topic-specific notes were consolidated so operations, evidence rules
 [Spotify Playlist Migrator](https://github.com/mrdc1790/spotify-shadow-release-migrator) is a separate browser application for reviewed, explicit playlist and Liked Songs migrations. It shares the same safety principles but has its own codebase, OAuth flow, release cycle, and Git upstream. This repository is the long-lived catalog and evidence layer; neither repository imports code or data from the other at runtime.
 
 The [shared integration roadmap](docs/CATALOG_MIGRATOR_ROADMAP.md) owns the ordered
-repair work. The catalog owns discovery and evidence. The browser is the preferred
-future interface for reviewed Spotify repairs. A manual repair trial and measured
-benefit are prerequisites for the planned file bridge. Existing Python migration
-commands retain their current restrictions.
+repair work. Export a pair from a saved snapshot and review its historical
+placements in the browser with the [discovery handoff walkthrough](docs/EXAMPLES.md#review-a-saved-track-pair-in-the-browser-migrator).
+The browser builds a new Spotify preview when you want to review a current repair.
 
 ### Implementation status reviewed October 27, 2026
 
@@ -130,5 +129,5 @@ used synthetic data. Authenticated validation of the supplied track pair remains
 pending; these checks do not establish real account membership or a migration.
 
 See the [current work status](docs/WORK_STATUS.md#continue-here) for the next
-catalog milestone and the [handoff requirements](docs/INTEGRATION_DESIGN.md#catalog-to-migrator-discovery-handoff-planned)
-for the deferred repair integration.
+catalog milestone and the [handoff format](docs/INTEGRATION_DESIGN.md#catalog-to-migrator-discovery-handoff)
+for historical repair evidence.

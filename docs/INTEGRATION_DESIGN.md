@@ -4,13 +4,11 @@ These areas are planned extensions to the local catalog. They must preserve prov
 
 The planned personal database stores rich track, release, artist, membership, and enrichment evidence. Recipes and later profiles/recommendations read that committed local data without provider calls; acquisition and enrichment refresh are separate jobs. Missing fields produce visible unknowns or local enrichment needs rather than an implicit live lookup. See the [database query architecture](LIBRARY_INTELLIGENCE.md#the-personal-database-is-the-query-engine).
 
-## Catalog-to-migrator discovery handoff (planned)
+## Catalog-to-migrator discovery handoff
 
-Reviewed against both local checkouts on October 27, 2026. The browser migrator
-now has persistent IndexedDB preview checkpoints and can resume without this
-catalog. It still has no catalog importer, shared SQLite connection, shared OAuth,
-or durable mutation journal. This specification describes future work, not an
-implemented JSON format or CLI command.
+The catalog exports `spotify-migrator-discovery-1` from a selected, committed
+snapshot for two exact Spotify track IDs. The browser reviews the file locally
+against a verified account. Use the [worked example](EXAMPLES.md#review-a-saved-track-pair-in-the-browser-migrator).
 
 Keep the catalog as the durable historical evidence/query engine. Start with an
 explicit versioned file export/import, so either application remains usable on
@@ -18,17 +16,17 @@ its own. Export from a selected committed historical catalog snapshot; do not op
 an operational capture database as though it were the historical catalog. Record
 the originating capture's coverage and timing separately from catalog import time.
 
-The proposed discovery envelope must carry:
+The exported file carries:
 
 | Evidence | Required treatment |
 |---|---|
-| Format and producer | Schema version, producer/version, export time, and selected catalog snapshot identity |
+| Format and producer | Versioned format name, producer name, export time, and selected catalog snapshot ID and checksum |
 | Account and capture | Verified account identity, available app/API capability and market evidence, and source capture times; missing fields stay unknown |
 | Discovery coverage | Playlist-list completion/errors and every observed source, including complete negatives and unreadable/partial sources; an absent record is not an empty playlist |
 | Playlist versions | Stable source ID, observed snapshot/version, capture status, expected/fetched/exported counts, and failure evidence |
-| Occurrences | Ordered positions, duplicate multiplicity, requested/original/returned identity evidence where exposed, local/missing markers, and identity basis |
+| Occurrences | Zero-based positions in capture order, duplicate multiplicity, original and returned IDs, returned URI, local/missing markers, and identity basis |
 | Selected mapping evidence | Exact source and destination instance IDs, all observed source occurrences, and pre-existing destination occurrences; similarity never approves a mapping |
-| Liked Songs | Timestamped saved-membership/capture evidence and its own coverage; no invented playlist snapshot token |
+| Liked Songs | Separate coverage, observed positions, available capture time, and a null playlist version |
 
 Export only the data required for discovery and review; never include credentials,
 refresh tokens, or audio. A compact representation must retain per-source
@@ -51,21 +49,21 @@ discovery may make a current absence claim within that endpoint's scope. Confirm
 migration must retain the browser's fresh target preflight/readback checks and
 add-and-verify-before-remove order.
 
-Start the repair integration after useful catalog coverage and a measured manual
-repair trial. Build catalog export first, then explicit browser import and
-end-to-end current discovery tests. Acceptance must cover wrong accounts and
-versions, malformed exports, partial and failed sources, duplicate/order
-preservation, existing destinations, a changed formerly negative playlist, new
-playlists, stale Liked Songs, and an import that performs zero network calls.
-Measure requests and local query cost during the trial. Recording equivalence
-and browser mutation journaling remain separate work.
+The browser summarizes occurrences using original IDs where available and
+returned identity elsewhere. Conflicting returned IDs without original evidence
+stay uncounted as matches. The browser shows historical positions starting at
+one. Exact mapping IDs are supplied by the operator and convey neither a
+recording-equivalence decision nor approval. Source errors retain an available
+HTTP status and omit provider messages. Legacy snapshots may lack discovery
+totals, capture times, API mode, or market evidence. A candidate with a zero
+historical count may still occur in unreadable or uncaptured rows.
 
 ## Browser migrator coordination
 
 The separate [catalog/migrator roadmap](CATALOG_MIGRATOR_ROADMAP.md) is authoritative
 for that integration's responsibilities, ordered steps, and acceptance criteria.
-The versioned file handoff is deferred behind catalog capacity reporting and
-a demonstrated repair need.
+The versioned historical handoff is available. A measured account-backed pilot
+and version-validated reuse in fresh previews remain separate roadmap steps.
 
 ## Folder structure adapter
 

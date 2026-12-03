@@ -20,6 +20,7 @@ import artist_history
 import availability
 import checkpoint_export
 import logical_playlists
+import migrator_handoff
 import playlist_capacity
 import recording_review
 import song_stats
@@ -434,6 +435,11 @@ def main():
     checkpoint = sub.add_parser("export-checkpoint", help="Export saved audit evidence without resuming Spotify")
     checkpoint.add_argument("run", type=Path, help="Folder containing the resumable audit's library.sqlite")
     checkpoint.add_argument("output", type=Path, help="New private snapshot JSON file")
+    handoff = sub.add_parser("export-migrator", help="Export private historical evidence for a track pair")
+    handoff.add_argument("source_id", help="22-character source Spotify track ID")
+    handoff.add_argument("destination_id", help="22-character destination Spotify track ID")
+    handoff.add_argument("--snapshot", type=int, required=True, help="Previously imported catalog snapshot")
+    handoff.add_argument("--output", type=Path, required=True, help="New private discovery JSON file")
     capacity = sub.add_parser("capacity", help="Save historical playlist capacity estimates")
     capacity.add_argument("--snapshot", type=int)
     capacity.add_argument("--before", type=int, help="Older snapshot to compare")
@@ -544,12 +550,17 @@ def main():
                 backup(db, args.output)
                 result = dict(backup=str(args.output), uploaded=False)
             else:
-                if args.command in ("song-stats", "capacity", "availability", "metadata", "collections", "query",
+                if args.command in ("song-stats", "capacity", "availability", "metadata", "collections", "query", "export-migrator",
                                     "artist-follow-history"):
                     db.execute("BEGIN")
                 sid = snapshot_id(db, args.snapshot)
                 if args.command == "playlists":
                     result = sources(db, sid)
+                elif args.command == "export-migrator":
+                    document = migrator_handoff.export(db, sid, args.source_id, args.destination_id)
+                    with args.output.open("x", encoding="utf-8") as stream:
+                        json.dump(document, stream, ensure_ascii=False, separators=(",", ":"))
+                    result = dict(report=str(args.output.resolve()), snapshot=sid, sources=len(document["sources"]))
                 elif args.command == "collections":
                     account = db.execute("SELECT account_id FROM snapshots WHERE id=?", (sid,)).fetchone()[0]
                     groups = logical_playlists.definitions(db, account)

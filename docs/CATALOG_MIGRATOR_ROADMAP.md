@@ -1,7 +1,6 @@
 # Catalog and browser migrator integration roadmap
 
-Updated November 26, 2026. This is the proposed sequence for the deferred
-repair integration. The [catalog roadmap](ROADMAP.md#next-work) owns the offline
+Updated December 3, 2026. The [catalog roadmap](ROADMAP.md#next-work) owns the offline
 checkpoint export and the capacity report backed by saved playlist evidence.
 
 ## Catalog delivery status
@@ -11,14 +10,16 @@ selected playlist captures, saved previews, snapshot imports, and
 [song stats](OPERATING_GUIDE.md#song-stats).
 Refreshing song stats with current coverage is a separate data task. The
 browser supports one-playlist repairs and fresh capacity preflight, with
-offline coverage for near-capacity cases. The file bridge remains planned.
+offline coverage for near-capacity cases. The historical track-pair handoff now
+works through the catalog CLI and browser review. [Try the synthetic walkthrough](EXAMPLES.md#review-a-saved-track-pair-in-the-browser-migrator).
 
 ## Current priority
 
 Continue manual New Music Friday curation with
 [Spotify folder playback and playlist volumes](PLAYLIST_CURATION.md). The
 separate migrator remains useful for reviewed track and release repairs.
-Resume integration when a concrete repair case establishes a need for it.
+Use historical placement review for a concrete repair, then measure how much it
+helps before using imported rows to reduce fresh Spotify reads.
 
 ## Implementation checkpoint — October 27, 2026
 
@@ -31,19 +32,16 @@ Authenticated acceptance and useful real capture/import coverage remain pending.
 
 The ordered phases below remain the shared integration sequence. Measure local
 exact-instance queries during the manual trial, before implementing the contract.
-The [discovery envelope requirements](INTEGRATION_DESIGN.md#catalog-to-migrator-discovery-handoff-planned)
-refine the proposed file interface; they do not implement it or move optimization
-ahead of a validated manual workflow. Initial import retains fresh browser
-discovery. Reuse of imported observations requires the later coverage-aware
-validation phase; the browser's existing cache reuse is independently implemented.
+The [discovery handoff](INTEGRATION_DESIGN.md#catalog-to-migrator-discovery-handoff)
+keeps imported review separate from fresh browser discovery. Reuse requires
+the later coverage-aware validation phase.
 Outcome export/import remains a separate planned phase, not browser rollback.
 
 See [work status](WORK_STATUS.md) for this preservation pass and next actions.
 
 ## Decision and ownership
 
-When repair integration resumes, validate a manual workflow and measure the
-benefit before building a small file-based bridge.
+Measure a representative manual repair before expanding to current-preview reuse.
 
 - **Personal Music Library:** discovery, capture provenance, coverage, historical
   snapshots, reviewed identity evidence, and long-term outcome history.
@@ -57,7 +55,8 @@ benefit before building a small file-based bridge.
 
 Keep each repository independently runnable. No shared credentials, runtime
 storage, cross-repository imports, or combined application are needed for the
-first bridge. There is currently no proposal/result exchange between them.
+first bridge. Discovery evidence travels by export/import, with result exchange
+tracked as a separate phase.
 
 ## Ordered work and acceptance
 
@@ -75,24 +74,13 @@ first bridge. There is currently no proposal/result exchange between them.
    authorization, initially on a disposable playlist with verified capacity.
    Record manual friction, coverage, request counts, pages, retries, cooldown
    time, lookup latency, imported rows, and memory.
-3. **Specify a versioned proposal contract — planned.**
-   Document a synthetic file and validation rules before implementation:
-   schema version, proposal ID, account reference, capture/snapshot ID and time,
-   source versions and coverage, proposed track mappings, evidence/reason and
-   review status, every observed source occurrence/position, pre-existing
-   destination occurrences, and requested/returned/original identity evidence
-   where available. Retain unknown identity explicitly. Exclude credentials.
-   Define rejection or review handling for unsupported versions, account
-   mismatch, malformed/partial data, stale evidence, and ambiguous mappings.
-   A saved review decision is provenance, not transferable execution consent.
-4. **Implement explicit read-only proposal export/import — planned.**
-   Catalog exports; browser imports into a review screen labeled with capture
-   age and coverage. Import performs no Spotify writes. Validate the contract
-   with synthetic duplicate occurrences, existing destinations, unavailable
-   identities, partial coverage, stale data, and account/version mismatch.
-   Historical locations are hints, not a complete current execution target list.
-   Initially use the browser's existing fresh discovery and confirmation gates;
-   require a newly reviewed preview and explicit confirmation.
+3. **Version historical discovery evidence — implemented.** The v1 file holds
+   an exact track pair, account and capture provenance, source versions, coverage,
+   and every observed placement. It preserves failed and empty sources and omits credentials.
+4. **Review an export locally in the browser — implemented.** The importer checks
+   account, version, counts, positions, and coverage before showing historical
+   source and destination occurrences. Import makes zero requests. Build a
+   current preview separately and explicitly confirm any execution.
 5. **Return execution evidence — planned.**
    Browser exports actual outcomes; catalog imports them as append-only history.
    Preserve proposal/mapping IDs, attempted actions, verification outcomes,

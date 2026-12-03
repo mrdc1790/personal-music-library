@@ -10,20 +10,17 @@
 | Resume an interrupted capture | `Resume this audit.cmd` in its run folder or `python audit.py --resume 'C:\path\to\run'` |
 | Refresh a finished audit | [Start a dated refresh](#refresh-a-finished-audit) with `python audit.py --refresh-from 'C:\path\to\run'` |
 | Build a historical catalog | `python library.py import 'C:\path\to\snapshot.json'` |
+| Review saved track locations in the browser migrator | [Export an exact track pair](EXAMPLES.md#review-a-saved-track-pair-in-the-browser-migrator) |
 | Alter Spotify memberships | Read [Migration](MIGRATION.md); catalog commands never do this |
 
 Keep source snapshots, run status, errors, and failed coverage. They explain what the data does and does not cover.
 
 ### Browser migrator versus this database
 
-The separate browser migrator's IndexedDB recovery does not populate or open
-this catalog. Continue using the capture/export/import commands below for local
-history; there is no implemented catalog-to-browser export/import command yet.
-Browser preview recovery can be used independently. The
-[integration plan](INTEGRATION_DESIGN.md#catalog-to-migrator-discovery-handoff-planned)
-defines the future handoff, and the [roadmap](ROADMAP.md#next-work) records pending
-capture/scale validation. The October 22 recovery pass and October 27 docs update
-did not perform a new personal capture or catalog import.
+The browser's IndexedDB stores preview recovery. Local history lives in the
+catalog snapshot database. They exchange a user-selected historical JSON file
+through [the discovery handoff](INTEGRATION_DESIGN.md#catalog-to-migrator-discovery-handoff).
+The browser still builds a current preview through its independent Spotify session.
 
 For the browser tool, use its own README for localhost ports and OAuth. Its
 default is 5173; a Windows port reservation prevented that bind on October 22,
