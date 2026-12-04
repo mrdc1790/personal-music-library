@@ -440,6 +440,8 @@ def main():
     handoff.add_argument("source_id", help="22-character source Spotify track ID")
     handoff.add_argument("destination_id", help="22-character destination Spotify track ID")
     handoff.add_argument("--snapshot", type=int, required=True, help="Previously imported catalog snapshot")
+    handoff.add_argument("--playlist", action="append", default=[], metavar="PLAYLIST_ID",
+                         help="Export only this playlist; repeat to select more. Excludes Liked Songs.")
     handoff.add_argument("--output", type=Path, required=True, help="New private discovery JSON file")
     sub.add_parser("import-migrator-outcome", help="Archive a downloaded browser repair outcome").add_argument("input", type=Path)
     outcomes = sub.add_parser("migrator-outcomes", help="List saved browser repair outcomes")
@@ -566,7 +568,9 @@ def main():
                 if args.command == "playlists":
                     result = sources(db, sid)
                 elif args.command == "export-migrator":
-                    document = migrator_handoff.export(db, sid, args.source_id, args.destination_id)
+                    document = migrator_handoff.export(
+                        db, sid, args.source_id, args.destination_id, playlist_ids=args.playlist,
+                    )
                     with args.output.open("x", encoding="utf-8") as stream:
                         json.dump(document, stream, ensure_ascii=False, separators=(",", ":"))
                     result = dict(report=str(args.output.resolve()), snapshot=sid, sources=len(document["sources"]))

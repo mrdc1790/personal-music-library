@@ -58,9 +58,14 @@ def occurrence(row):
                 returned_id=returned_id, returned_uri=returned_uri, local=local, missing=missing)
 
 
-def export(db, sid, source_id, destination_id):
+def export(db, sid, source_id, destination_id, *, playlist_ids=()):
     if not spotify_id(source_id) or not spotify_id(destination_id) or source_id == destination_id:
         raise ValueError("Enter two different 22-character Spotify track IDs.")
+    if any(not spotify_id(playlist) for playlist in playlist_ids):
+        raise ValueError("Enter exact 22-character Spotify playlist IDs for a scoped handoff.")
+    requested = set(playlist_ids)
+    # A null filter keeps the existing full-snapshot export path.
+    selection_filter = json.dumps(list(requested)) if requested else None
     saved = db.execute("""
         SELECT sha256, account_id, created_at, json_extract(raw_json, '$.checkpoint') AS checkpoint,
                json_extract(raw_json, '$.selected_playlists') AS selection,
@@ -73,8 +78,10 @@ def export(db, sid, source_id, destination_id):
     checkpoint = json.loads(saved["checkpoint"] or "{}")
     sources = {}
     for row in db.execute("""
-        SELECT source, name, exported, metadata_json FROM playlists WHERE snapshot_id=? ORDER BY source
-    """, (sid,)):
+        SELECT source, name, exported, metadata_json FROM playlists
+        WHERE snapshot_id=? AND (? IS NULL OR source IN (SELECT value FROM json_each(?)))
+        ORDER BY source
+    """, (sid, selection_filter, selection_filter)):
         key = row["source"]
         if key != "liked" and not spotify_id(key):
             raise ValueError("The snapshot contains a source without a valid Spotify playlist ID.")
@@ -94,10 +101,19 @@ def export(db, sid, source_id, destination_id):
         if key == "liked":
             sources[key]["version"] = None
 
+    if requested - sources.keys():
+        raise ValueError("A selected playlist is absent from this snapshot.")
+    if requested:
+        sources["liked"] = dict(
+            id="liked", name="Liked Songs", version=None, coverage="not_requested",
+            provider_total=None, completed_at=None, validated_at=None, failure=None, occurrences=[],
+        )
+
     for row in db.execute("""
         SELECT source, position, returned_uri, returned_id, original_id, is_local, missing
-        FROM items WHERE snapshot_id=? ORDER BY source,position
-    """, (sid,)):
+        FROM items WHERE snapshot_id=? AND (? IS NULL OR source IN (SELECT value FROM json_each(?)))
+        ORDER BY source,position
+    """, (sid, selection_filter, selection_filter)):
         sources[row["source"]]["occurrences"].append(occurrence(row))
     for source in sources.values():
         source["observed_count"] = len(source["occurrences"])
@@ -109,7 +125,7 @@ def export(db, sid, source_id, destination_id):
     playlist_count = len(sources) - 1
     selected = json.loads(saved["selection"] or "null")
     discovery_total = checkpoint.get("discovery_total")
-    if selected:
+    if requested or selected:
         discovery = "selected"
         discovery_total = None
     elif checkpoint.get("discovery_complete") is True and discovery_total == playlist_count:
@@ -127,7 +143,7 @@ def export(db, sid, source_id, destination_id):
                       api_mode=saved["api_mode"] if saved["api_mode"] in ("development", "extended") else None,
                       market=None),
         discovery=dict(coverage=discovery, observed_playlists=playlist_count, provider_total=discovery_total,
-                       failure=failure(checkpoint.get("last_error") or saved["first_error"])),
+                       failure=None if requested else failure(checkpoint.get("last_error") or saved["first_error"])),
         pair=dict(source_id=source_id, destination_id=destination_id),
         sources=list(sources.values()),
     )

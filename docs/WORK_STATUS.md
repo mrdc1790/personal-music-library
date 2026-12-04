@@ -3,6 +3,14 @@
 The [audit change guide](AUDIT_CHANGE_GUIDE.md) lists the November 19–December 3
 commits across both repositories and explains when earlier findings still apply.
 
+## December 3, 2026 — smaller handoffs for selected playlist repairs
+
+Use the repeatable `--playlist` option on `library.py export-migrator` for
+a small scope. Selected files carry only those playlists' historical rows
+and mark Liked Songs as not requested. Full exports still work as before.
+The browser reads the same versioned format and builds a current preview
+before repair. See the [worked example](EXAMPLES.md#review-a-saved-track-pair-in-the-browser-migrator).
+
 ## December 3, 2026 — repair recovery boundary
 
 The browser can recover locally saved unfinished repair evidence after a

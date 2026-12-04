@@ -49,6 +49,11 @@ matches and positions, and incomplete sources. Keep the file private because
 it contains the account reference and playlist and track evidence. Build a
 fresh preview separately when you want to review a current repair.
 
+For a one-playlist repair, add `--playlist PLAYLIST_ID` to include only
+that playlist's observed rows. Repeat the flag for several playlists.
+The browser labels discovery as selected and Liked Songs as not requested.
+Choose the same playlist in the browser when building a current preview.
+
 For a fully offline walkthrough, run `python library_demo.py --migrator-handoff`.
 In the migrator checkout, run `npm run test:browser` and open the printed localhost
 URL. Choose the demo's printed `migrator-handoff.json` file. Expect two source

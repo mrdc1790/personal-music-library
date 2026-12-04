@@ -14,6 +14,7 @@ import zipfile
 import library as lib
 from library_demo import sample_migrator_snapshot, sample_snapshots
 import logical_playlists
+import migrator_handoff
 import migrator_outcome
 import song_stats
 import view_catalog
@@ -60,6 +61,24 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(sources["1" * 22]["occurrences"][2]["original_id"], "C" * 22)
         self.assertEqual(sources["3" * 22]["occurrences"][0]["identity_basis"], "local_metadata_reference")
         self.assertIsNone(sources["liked"]["version"])
+
+    def test_scoped_handoff_excludes_other_sources_and_rejects_unknown_scope(self):
+        snapshot = sample_migrator_snapshot()
+        snapshot["account_id"] = self.before["account_id"]
+        sid = lib.import_snapshot(self.db, snapshot, "handoff")
+        report = migrator_handoff.export(
+            self.db, sid, "A" * 22, "B" * 22, playlist_ids=["1" * 22, "1" * 22],
+        )
+        self.assertEqual(report["discovery"], {
+            "coverage": "selected", "observed_playlists": 1, "provider_total": None, "failure": None,
+        })
+        selected, liked = report["sources"]
+        self.assertEqual(selected["id"], "1" * 22)
+        self.assertEqual([row["position"] for row in selected["occurrences"]], [0, 1, 2])
+        self.assertEqual(liked["coverage"], "not_requested")
+        self.assertEqual(liked["occurrences"], [])
+        with self.assertRaisesRegex(ValueError, "absent"):
+            migrator_handoff.export(self.db, sid, "A" * 22, "B" * 22, playlist_ids=["9" * 22])
 
     def test_migrator_outcome_is_append_only_and_retry_safe(self):
         at = "2026-11-26T13:00:00Z"
