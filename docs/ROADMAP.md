@@ -49,6 +49,9 @@ collection and its history. [Playlist curation guide](PLAYLIST_CURATION.md).
 
 ## Catalog and browser migrator coordination
 
+The [audit change guide](AUDIT_CHANGE_GUIDE.md) explains the recent releases
+and what they mean for existing snapshots, reports, and repair evidence.
+
 Follow the [authoritative integration roadmap](CATALOG_MIGRATOR_ROADMAP.md) for
 the separate repair track. The catalog owns discovery, history, and evidence.
 The browser handles reviewed repairs and reads historical handoffs. Measure

@@ -1,5 +1,8 @@
 # Work status
 
+The [audit change guide](AUDIT_CHANGE_GUIDE.md) lists the November 19–December 3
+commits across both repositories and explains when earlier findings still apply.
+
 ## December 3, 2026 — repair recovery boundary
 
 The browser can recover locally saved unfinished repair evidence after a
@@ -27,7 +30,7 @@ covers duplicate source placements, an existing destination, and Liked Songs.
 All 133 catalog tests passed. The browser opened the generated fixture in
 Chrome with zero additional requests.
 
-## November 30, 2026 — resume order and checkpoint writes
+## December 2, 2026 — publish resume order and checkpoint changes
 
 The resumable audit now works through unfinished playlists before revalidating
 completed ones. The manifest and playlist numbers retain discovery order.
@@ -43,7 +46,7 @@ available. See [scan and resume](OPERATING_GUIDE.md#scan-and-resume).
 Offline tests cover resume order and checkpoint writes. The live speedup was
 not measured.
 
-## November 27, 2026 — incremental Spotify audit refresh
+## December 2, 2026 — publish incremental Spotify audit refresh
 
 `python audit.py --refresh-from RUN_FOLDER` creates a dated full-library
 audit from a finished SQLite run. It rediscovers current playlists, reuses

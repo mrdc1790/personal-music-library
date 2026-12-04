@@ -2,6 +2,9 @@
 
 ## Choose the workflow
 
+Use the [audit change guide](AUDIT_CHANGE_GUIDE.md) to compare live checkpoint
+progress, imported snapshots, saved reports, and browser repair outcomes.
+
 | Goal | Use |
 |---|---|
 | Learn safely with synthetic data | `Try offline demo.cmd` or `python library_demo.py` |
@@ -63,6 +66,8 @@ to write a separate `snapshot.json` for the catalog importer:
 python audit.py --resume 'C:\path\to\completed-run' --export-json
 ```
 
+### Export a committed checkpoint
+
 For an interrupted run, use the offline preview below to inspect completed
 sources, or export the committed checkpoint without contacting Spotify:
 
@@ -82,6 +87,9 @@ authenticated resume on an unfinished run.
 On resume, the audit processes unfinished playlists first, then revalidates completed playlists. Progress labels show each playlist's original position in the discovery list. An unchanged interrupted playlist continues from its committed offset, unchanged completed playlists reuse captured rows, and changed playlists are recaptured individually. Liked Songs runs after the playlist pass. It has no equivalent playlist snapshot token, so its saved prefix is revalidated using identity, URI, `added_at`, local flag, and total. A mismatch resets Liked Songs only. The run database is authoritative. A process lock and persisted per-client-ID cooldown prevent conflicting resumes. Restart the scanner manually after it exits.
 
 ### Refresh a finished audit
+
+Use the run folder and its SQLite checkpoint as the baseline. The latest
+catalog snapshot or HTML report may have been generated before the run finished.
 
 For the next weekly capture, pass the folder printed by your previous
 full-library audit. Sign in with the same Spotify account and app.
