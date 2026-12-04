@@ -6,6 +6,19 @@ Find every playlist a Spotify track appears in, see where playlists overlap, and
 - **How it works** — Python and SQLite separate resumable capture from historical queries. The catalog preserves playlist order, duplicate placements, and which sources could be read, so incomplete data stays visible.
 - **Try it offline** — Run `python library_demo.py` to compare two fictional snapshots and restore a backup. No Spotify login required.
 
+
+### Offline demo output
+
+Run the command above from the repository root. The demo uses fictional playlists and prints these results:
+
+```text
+Chill AND Festival: Moonrise
+Chill NOT Festival: Harbor
+Snapshot change: removed one duplicate Moonrise from Chill.
+```
+
+The comparison detects that one occurrence of **Moonrise** was removed even though the track still appears in **Chill**. The demo also exports CSVs and verifies a backup by restoring it.
+
 [Technical case study](docs/PROJECT_OVERVIEW.md) · [Worked demo](docs/EXAMPLES.md) · [Setup and operations](docs/OPERATING_GUIDE.md)
 
 ![Read-only catalog viewer showing fictional playlist placements, snapshot and playlist filters, and a song search field](docs/images/catalog-demo.png)
