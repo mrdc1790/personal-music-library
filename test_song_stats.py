@@ -64,6 +64,9 @@ class SongStatsTests(unittest.TestCase):
         self.assertEqual(rank["playlist_coverage"], dict(exported=5, known=6, exported_with_known_folder=4))
         self.assertEqual([(r["track_key"], r["observed_playlist_count"], r["playlist_score"]) for r in rank["songs"]],
                          [(TRACK_B, 3, 5), (TRACK_A, 3, 4), (TRACK_D, 1, 1), (TRACK_C, 0, 0)])
+        first = song_stats.report(self.db, self.sid, self.hierarchy, limit=1)
+        self.assertEqual(first["matching_songs"], 4)
+        self.assertEqual(first["songs"], rank["songs"][:1])
         self.assertIsNone(rank["songs"][0]["personal_spotify_plays_30s"])
         self.assertIsNone(rank["songs"][0]["worldwide_imported_streams"])
         deeper = song_stats.report(self.db, self.sid, self.hierarchy, folder_depth=2, term="Alternate title")

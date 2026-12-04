@@ -1,6 +1,7 @@
 """Rank observed song identities by playlist reach and report their stream counts."""
 
 from collections import Counter, defaultdict
+from heapq import nsmallest
 import json
 
 import folder_tree
@@ -79,29 +80,32 @@ def report(db, snapshot, hierarchy, folder_depth=1, term="", sort="playlist", li
             memberships[key].add(source)
 
     selected = (tracks[key] for key in matches) if term else tracks.values()
-    ranked = []
-    for track in selected:
-        key = track["track_key"]
-        sources = memberships.get(key, ())
-        categories = Counter(category_for[source] for source in sources if category_for.get(source))
-        if groups or sort == 'collection':
-            collections = {group for source in sources for group in collections_for.get(source, ())}
-            track.update(observed_collection_count=len(collections), collection_ids=sorted(collections))
-        track.update(
-            playlist_score=len(sources) + len(categories),
-            observed_playlist_count=len(sources),
-            playlist_ids=sorted(sources),
-            folder_category_count=len(categories),
-            folder_categories=[dict(path=[name for _, name in path], folder_ids=[ident for ident, _ in path],
-                                    playlist_count=count) for path, count in sorted(categories.items())],
-            playlists_without_folder_bonus=len(sources) - sum(categories.values()),
-            **stream_fields(personal.get(key, []), worldwide.get(key, [])),
-        )
-        ranked.append(track)
+    def ranked_tracks():
+        for base in selected:
+            track = dict(base)
+            key = track["track_key"]
+            sources = memberships.get(key, ())
+            categories = Counter(category_for[source] for source in sources if category_for.get(source))
+            if groups or sort == 'collection':
+                collections = {group for source in sources for group in collections_for.get(source, ())}
+                track.update(observed_collection_count=len(collections), collection_ids=sorted(collections))
+            track.update(
+                playlist_score=len(sources) + len(categories),
+                observed_playlist_count=len(sources),
+                playlist_ids=sorted(sources),
+                folder_category_count=len(categories),
+                folder_categories=[dict(path=[name for _, name in path], folder_ids=[ident for ident, _ in path],
+                                        playlist_count=count) for path, count in sorted(categories.items())],
+                playlists_without_folder_bonus=len(sources) - sum(categories.values()),
+                **stream_fields(personal.get(key, []), worldwide.get(key, [])),
+            )
+            yield track
 
     field = SORT_FIELDS[sort]
-    ranked.sort(key=lambda row: (
-        row[field] is None, -(row[field] or 0), -row["playlist_score"], (row["title"] or "").casefold(), row["track_key"]))
+    ranked = nsmallest(limit, ranked_tracks(), key=lambda row: (
+        row[field] is None, -(row[field] or 0), -row["playlist_score"], (row["title"] or "").casefold(),
+        row["track_key"],
+    ))
     result = dict(
         snapshot=metadata,
         playlist_coverage=dict(exported=sum(playlist_coverage.values()), known=len(playlist_coverage),
@@ -111,8 +115,8 @@ def report(db, snapshot, hierarchy, folder_depth=1, term="", sort="playlist", li
         folder_depth=folder_depth,
         score_formula="One point per observed playlist plus one per distinct known folder category.",
         personal_history_coverage=history_coverage,
-        matching_songs=len(ranked),
-        songs=ranked[:limit],
+        matching_songs=len(matches) if term else len(tracks),
+        songs=ranked,
     )
     if groups:
         result['collection_coverage'] = [dict(

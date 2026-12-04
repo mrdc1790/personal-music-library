@@ -4,6 +4,8 @@
 
 `library.py import-checkpoint` uses a read-only checkpoint transaction and preserves the same canonical snapshot checksum as JSON export/import. The catalog stores each original row separately and retains source coverage. This path supports large saved checkpoints without a large intermediate file.
 
+The song-stats command now keeps only the requested number of enriched ranked rows in memory. It retains the total match count and existing sort rules.
+
 The [audit change guide](AUDIT_CHANGE_GUIDE.md) covers the November 19–December 4
 changes across both repositories and explains when earlier findings still apply.
 
