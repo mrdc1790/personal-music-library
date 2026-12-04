@@ -24,7 +24,7 @@ from datetime import datetime, timezone
 from spotify_config import spotify_client_id
 
 API = "https://api.spotify.com/v1/"
-REDIRECT = "http://127.0.0.1:8765/callback"
+REDIRECT = "http://127.0.0.1:18765/callback"
 SCOPES = "user-library-read playlist-read-private playlist-read-collaborative"
 OLD = "623tFk37Yd1PBpo926WiLu"
 NEW = "6Q0c6AP55HK2tGqYFSPTxq"
@@ -67,7 +67,7 @@ def authorize(client_id, scopes=SCOPES):
 
     params = dict(client_id=client_id, response_type="code", redirect_uri=REDIRECT,
                   scope=scopes, state=state, code_challenge_method="S256", code_challenge=challenge)
-    with HTTPServer(("127.0.0.1", 8765), Callback) as server:
+    with HTTPServer(("127.0.0.1", 18765), Callback) as server:
         server.timeout = 1
         url = "https://accounts.spotify.com/authorize?" + urlencode(params)
         print("Review Spotify access in your browser. Requested scopes: " + scopes, flush=True)
