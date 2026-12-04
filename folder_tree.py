@@ -10,6 +10,7 @@ import re
 import sqlite3
 from urllib.parse import unquote_plus
 
+from audit_checkpoint import read_state
 from storage_paths import data_root
 
 
@@ -161,7 +162,8 @@ def main():
             args.run = max(candidates, key=lambda path: path.stat().st_mtime).parent
         if args.run:
             with closing(sqlite3.connect((args.run / 'library.sqlite').resolve().as_uri() + '?mode=ro', uri=True)) as db:
-                account = json.loads(db.execute('SELECT data FROM run_state WHERE id=1').fetchone()[0]).get('account_id')
+                state, _ = read_state(db)
+                account = (state or {}).get('account_id')
             if not account:
                 raise ValueError('Audit has not verified an account yet.')
         session = args.session

@@ -66,6 +66,19 @@ lookup/set/compare paths materialize snapshot rows despite the existing
 exact-instance index. Use the historical catalog for these queries and keep
 browser recovery and any later repair handoff separate.
 
+## Spotify audit checkpoint memory
+
+SQLite commits each occurrence page and its resume state together. Playlist
+details, page totals, and pagination state stay in the checkpoint. Raw captured
+item responses live in ordered occurrence rows. Excluding embedded track pages
+from playlist metadata keeps routine checkpoint writes smaller.
+
+The legacy reader decodes one playlist source at a time. The first compact
+save archives the previous state and snapshot metadata beside the run database.
+The synthetic regression verifies bounded loading and byte-for-byte archival.
+Live process memory across resume, subsequent checkpoints, and optional export
+needs a separate measurement. [Scan and resume](OPERATING_GUIDE.md#scan-and-resume).
+
 ## Work before changing engines
 
 - Repeat the benchmark when storage or query behavior changes. Measure raw

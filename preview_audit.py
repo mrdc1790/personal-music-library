@@ -9,6 +9,7 @@ import sqlite3
 import webbrowser
 
 import availability
+from audit_checkpoint import read_state
 import folder_tree
 import genre_enrichment
 import library
@@ -36,10 +37,9 @@ def load_trial(database, selected=None, max_playlists=8, max_rows=10000, hierarc
             return genre_enrichment.observation(ref, read_genre)
     with closing(sqlite3.connect(Path(database).resolve().as_uri() + '?mode=ro', uri=True)) as db:
         db.execute('BEGIN')  # Consistent local read, even if another process resumes the audit.
-        saved = db.execute('SELECT data FROM run_state WHERE id=1').fetchone()
-        if not saved:
+        state, _ = read_state(db)
+        if state is None:
             raise ValueError('Expected a resumable audit database.')
-        state = json.loads(saved[0])
         sources = state['sources']
         complete = {k: v for k, v in sources.items() if v.get('status') == 'complete'}
         if selected:

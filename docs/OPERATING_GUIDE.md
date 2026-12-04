@@ -55,8 +55,17 @@ The updated scanner never creates or refreshes `run-state.json`. Existing
 copies stay on disk and become stale once the updated scanner runs. The old
 scanner rewrote this file at every checkpoint, even when reusing an unchanged
 playlist. One full run's copy reached 1.38 GB. SQLite still saves the full
-checkpoint at commit time. A scanner already running picks up the change on
-its next launch. Use the same run folder when resuming.
+checkpoint at commit time. Use the same run folder when resuming.
+
+Playlist metadata keeps the playlist details and page totals. Track entries
+are stored in the occurrence table with their original positions and raw
+responses. Older runs can contain embedded track pages in the checkpoint
+metadata as well. The scanner reads those checkpoints one source at a time.
+On the next save it archives the original state and snapshot metadata in a
+`legacy-checkpoint-*.zip` beside the database, then saves the compact state.
+The archive contains both original JSON records and needs space for their
+combined size. Keep it private with the run. An already running scanner picks
+up the change on its next launch.
 
 A run is a set of timed source observations. Changed or unreadable sources
 retain their coverage status. After a completed audit, use the following command

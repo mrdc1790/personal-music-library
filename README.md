@@ -41,7 +41,7 @@ for the folder pilot and the [roadmap](docs/ROADMAP.md#next-work) for delivery o
 
 | Need | Current behavior |
 |---|---|
-| Capture Spotify metadata | Read-only, resumable audit with durable SQLite checkpoints |
+| Capture Spotify metadata | [Read-only audit with compact, resumable SQLite checkpoints](docs/OPERATING_GUIDE.md#scan-and-resume) |
 | Refresh a finished audit | [Reuse unchanged playlists in a new dated capture](docs/OPERATING_GUIDE.md#refresh-a-finished-audit) with `--refresh-from` |
 | Recheck an earlier finding | [Compare run progress, snapshots, and repair evidence](docs/AUDIT_CHANGE_GUIDE.md) |
 | Capture specific playlists | [Pass one link per `--playlist`](docs/OPERATING_GUIDE.md#capture-just-the-playlists-you-choose) and import or preview the result |

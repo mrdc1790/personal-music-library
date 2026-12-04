@@ -1,13 +1,15 @@
 # Catalog and browser migrator integration roadmap
 
-Updated December 3, 2026. The [catalog roadmap](ROADMAP.md#next-work) owns the offline
-checkpoint export and the capacity report backed by saved playlist evidence.
+Updated December 4, 2026. The [catalog roadmap](ROADMAP.md#next-work) owns the
+resumable audit, offline checkpoint export, and capacity report backed by saved
+playlist evidence.
 
 ## Catalog delivery status
 
 The catalog supports offline checkpoint export, historical capacity reports,
 selected playlist captures, saved previews, snapshot imports, and
-[song stats](OPERATING_GUIDE.md#song-stats).
+[song stats](OPERATING_GUIDE.md#song-stats). Older audits can resume with the
+[compact checkpoint format](OPERATING_GUIDE.md#scan-and-resume).
 Refreshing song stats with current coverage is a separate data task. The
 browser supports one-playlist repairs and fresh capacity preflight, with
 offline coverage for near-capacity cases. The historical track-pair handoff now

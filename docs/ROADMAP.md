@@ -116,6 +116,7 @@ playback and rollover pilot remain pending.
 | Area | Current status | Next acceptance evidence |
 |---|---|---|
 | Catalog capture, history, queries, and backups | Offline checkpoint export and catalog import verified; incomplete sources remain visible | Measure import and query cost and capture fresh evidence where needed |
+| Audit checkpoint memory | Compact checkpoints and one-source-at-a-time legacy loading are implemented and verified offline | Measure peak process RAM and desktop responsiveness during a live resume and subsequent checkpoints |
 | Playlist capacity and rollover | Historical capacity and logical volume mappings implemented | Test one category with direct sibling playlists on both devices |
 | Song stats | Offline playlist and folder scoring, personal play imports, and dated worldwide totals | Refresh the membership and folder captures. Import a current Extended Streaming History ZIP and available service totals. Check field coverage on a small real sample |
 | Browser preview recovery | IndexedDB checkpoints, resume/stop, counters, and visible fallback implemented in the separate migrator | When a repair is needed, measure an authorized read-only preview with retained coverage and progress |

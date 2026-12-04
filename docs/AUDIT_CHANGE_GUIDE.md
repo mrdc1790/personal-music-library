@@ -1,6 +1,6 @@
 # What changed for existing audits and Spotify repairs
 
-This guide covers the November 19–December 3, 2026 changes in both repositories.
+This guide covers the November 19–December 4, 2026 changes in the catalog and browser migrator.
 For the exact patches and commit messages, see the
 [catalog comparison](https://github.com/mrdc1790/personal-music-library/compare/2b1d6fda...43c4b3f)
 and [migrator comparison](https://github.com/mrdc1790/spotify-shadow-release-migrator/compare/fdc23b5d...8d1050e).
@@ -27,8 +27,10 @@ and [migrator comparison](https://github.com/mrdc1790/spotify-shadow-release-mig
 
 1. **Finish the same capture.** Resume from the existing run folder.
    The new scanner handles unfinished playlists before revalidating completed
-   ones. Per-source estimates describe the current playlist. Open an updated
-   scanner process to pick up the new behavior.
+   ones. Per-source estimates describe the current playlist. Launch the updated
+   scanner with the same run folder. On the first save of a checkpoint with
+   embedded track pages, the scanner archives the original metadata and writes
+   a compact checkpoint. [Scan and resume](OPERATING_GUIDE.md#scan-and-resume).
 2. **Use the evidence already committed.** Export the run to a new JSON file, then
    import it under a label that describes its coverage. Regenerate a report using
    the new snapshot ID. Failed sources and pending Liked Songs remain unresolved.
@@ -54,6 +56,7 @@ and [migrator comparison](https://github.com/mrdc1790/spotify-shadow-release-mig
 | Add and review saved evidence | Cached MusicBrainz genres, dated followed-artist history, recording candidates and reviews, release-edition comparison, and ordered M3U drafts from reviewed local audio | `df9ece0`, `8d357a6`, `9fc6ed5`, `4ec5245`, `cd5aa2b`, `7e78665` |
 | Compare and browse larger snapshots | Query benchmark and history scan changes, CLI and explorer recipes, streamed explorer output, consolidated roadmap, and per-placement availability | `50d7031`, `8a53e4e`, `5687380`, `be10937`, `3573e32`, `601b91d` |
 | Resume and refresh Spotify captures | Unfinished playlists first, less checkpoint overhead, and incremental refresh of a finished audit | `9860bfb`, `153a546` |
+| Reduce audit checkpoint memory | Store capture state without embedded track pages and preserve legacy checkpoint metadata on first save | [December 4 work status](WORK_STATUS.md#december-4-2026--reduce-spotify-audit-checkpoint-memory) |
 | Use the migrator for a bounded repair | Local server checks, updated recovery docs, scoped preview and confirmation, fresh headroom checks, and a synthetic walkthrough | `17a0a6f`, `e947909`, `daafc79`, `8408dc9`, `c0ae884`, `7f15f0f` |
 | Exchange evidence and recover repair progress | Catalog export and browser review, downloadable diagnostics, stronger final verification, outcome export and archive, saved browser progress, and a Python dry-run regression check | Catalog `21517b0`, `da870f7`, `43c4b3f`. Migrator `fee6dd0`, `9a778b5`, `dbac6fe`, `8d1050e`. |
 

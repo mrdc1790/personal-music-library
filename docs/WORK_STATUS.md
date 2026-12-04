@@ -1,7 +1,21 @@
 # Work status
 
-The [audit change guide](AUDIT_CHANGE_GUIDE.md) lists the November 19–December 3
-commits across both repositories and explains when earlier findings still apply.
+The [audit change guide](AUDIT_CHANGE_GUIDE.md) covers the November 19–December 4
+changes across both repositories and explains when earlier findings still apply.
+
+## December 4, 2026 — reduce Spotify audit checkpoint memory
+
+The resumable scanner now stores playlist details and page summaries in the
+checkpoint. Ordered track placements and their raw item responses stay in the
+occurrence table. The scanner reads older checkpoints one source at a time and
+archives the original state and snapshot metadata before publishing the first
+compact checkpoint. Resume with the existing run folder.
+[Scan and resume](OPERATING_GUIDE.md#scan-and-resume).
+
+All 143 offline tests passed, including bounded loading of a synthetic legacy
+checkpoint, preserved offsets, and byte-for-byte archival. A read-only check
+also loaded an existing large checkpoint. Peak RAM and system responsiveness
+over a live resumed scan remain to be measured.
 
 ## December 3, 2026 — saved New Music Friday release preview
 

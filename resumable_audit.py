@@ -13,6 +13,7 @@ import time
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import audit
+from audit_checkpoint import archive_embedded_pages, playlist_metadata, read_state
 from storage_paths import data_root
 from spotify_config import spotify_client_id
 
@@ -69,13 +70,12 @@ def open_refresh_baseline(folder):
     with closing(sqlite3.connect(database.resolve().as_uri() + '?mode=ro', uri=True)) as db:
         revision = db.execute('PRAGMA data_version').fetchone()[0]
         try:
-            saved = db.execute('SELECT data FROM run_state WHERE id=1').fetchone()
+            state, _ = read_state(db)
         except sqlite3.OperationalError as error:
             if 'no such table' not in str(error):
                 raise
-            saved = None
-        state = json.loads(saved[0]) if saved else {}
-        del saved
+            state = None
+        state = state or {}
         status = state.get('status', '')
         if (state.get('version') != 1 or not state.get('created_at')
                 or not state.get('account_id') or state.get('selected_playlists')
@@ -107,9 +107,8 @@ class Run:
         self.db = sqlite3.connect(self.rows.path)
         self.db.execute('CREATE TABLE IF NOT EXISTS run_state (id INTEGER PRIMARY KEY, data TEXT NOT NULL)')
         self.db.execute('CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, data TEXT)')
-        saved = self.db.execute('SELECT data FROM run_state WHERE id=1').fetchone()
-        if saved:
-            self.state = json.loads(saved[0])
+        self.state, self.legacy_embedded = read_state(self.db)
+        if self.state is not None:
             if self.state.get('version') != 1:
                 raise RuntimeError('Unsupported run checkpoint version.')
         else:
@@ -130,6 +129,10 @@ class Run:
         self.db.close()
 
     def save(self):
+        if self.legacy_embedded:
+            archive = archive_embedded_pages(self.db, self.folder)
+            self.legacy_embedded = False
+            print(f'Archived previous checkpoint metadata: {archive.name}', flush=True)
         self.state['updated_at'] = utc()
         self.db.execute('INSERT OR REPLACE INTO run_state VALUES(1,?)', (json.dumps(self.state),))
         self.db.execute('INSERT OR REPLACE INTO metadata VALUES(?,?)', ('snapshot', json.dumps(self.snapshot(False))))
@@ -247,7 +250,7 @@ class Run:
             ids = {p['id'] for p in s['manifest']}
             if any(not p.get('id') or p['id'] in ids for p in items) or len({p['id'] for p in items}) != len(items):
                 raise RuntimeError('Duplicate/missing playlist ID during discovery; cannot trust this page.')
-            s['manifest'].extend(items)
+            s['manifest'].extend(playlist_metadata(item) for item in items)
             s['discovery_seen'].append(path)
             s['discovery_next'] = page.get('next')
             s['discovery_complete'] = not s['discovery_next']
@@ -397,7 +400,7 @@ class Run:
                 key, name = meta['id'], meta.get('name', meta['id'])
                 source = s['sources'].get(key, {})
                 try:
-                    current = self.request(api, f'playlists/{key}')
+                    current = playlist_metadata(self.request(api, f'playlists/{key}'))
                     name = current.get('name') or name
                     version = current.get('snapshot_id')
                     if not version:
@@ -416,7 +419,7 @@ class Run:
                     # An inaccessible source keeps its checkpoint but loses trusted coverage.
                     source.pop('error', None)
                     self.collect(api, key, name, label, session_started)
-                    after = self.request(api, f'playlists/{key}')
+                    after = playlist_metadata(self.request(api, f'playlists/{key}'))
                     if after.get('snapshot_id') != version:
                         self.clear_source(key, after)
                         raise RuntimeError('Playlist changed during capture; checkpoint reset for next resume.')
@@ -447,7 +450,8 @@ class Run:
             current_request = self.state.get('current_request', 'none')
             self.db.rollback()
             # Reload committed state in case an interruption happened mid-page.
-            self.state = json.loads(self.db.execute('SELECT data FROM run_state WHERE id=1').fetchone()[0])
+            self.state, legacy_embedded = read_state(self.db)
+            self.legacy_embedded |= legacy_embedded
             self.state.update(status='paused', last_error=str(error) or type(error).__name__,
                               current_request=current_request)
             if isinstance(error, audit.SpotifyRateLimit):
@@ -533,7 +537,8 @@ def main(argv=None):
             except (Exception, KeyboardInterrupt) as error:
                 current_request = run.state.get('current_request', 'none')
                 run.db.rollback()
-                run.state = json.loads(run.db.execute('SELECT data FROM run_state WHERE id=1').fetchone()[0])
+                run.state, legacy_embedded = read_state(run.db)
+                run.legacy_embedded |= legacy_embedded
                 run.state.update(status='paused', last_error=str(error) or type(error).__name__,
                                  current_request=current_request)
                 if isinstance(error, audit.SpotifyRateLimit):

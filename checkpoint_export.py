@@ -5,13 +5,15 @@ import json
 from pathlib import Path
 import sqlite3
 
+from audit_checkpoint import read_state
+
 
 def snapshot(database):
     uri = Path(database).resolve().as_uri() + "?mode=ro"
     with closing(sqlite3.connect(uri, uri=True)) as db:
         db.execute("BEGIN")
-        saved = db.execute("SELECT data FROM run_state WHERE id=1").fetchone()
-        state = json.loads(saved[0]) if saved else {}
+        state, _ = read_state(db)
+        state = state or {}
         if state.get("version") != 1 or not state.get("account_id"):
             raise ValueError("Expected an identified version 1 audit checkpoint.")
 

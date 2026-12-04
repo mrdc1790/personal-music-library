@@ -5,9 +5,12 @@ import json
 import sqlite3
 import tempfile
 import time
+import tracemalloc
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 import audit
+from audit_checkpoint import read_state
 import checkpoint_export
 import library
 from preview_audit import load_trial
@@ -34,6 +37,55 @@ def page(items, next=None, total=None):
     return {'items': items, 'next': next, 'total': len(items) if total is None else total}
 
 
+class CheckpointMemoryTests(unittest.TestCase):
+    def test_legacy_state_load_is_bounded_and_first_save_archives_original(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            with closing(Run(folder, API.client_id)) as run:
+                state = run.state
+                embedded = 'x' * (512 * 1024)
+                for index in range(24):
+                    key = str(index)
+                    meta = dict(id=key, name='Playlist ☃', snapshot_id='v1',
+                                tracks=dict(items=[embedded], total=2))
+                    state['manifest'].append(dict(id=key))
+                    state['sources'][key] = dict(metadata=meta, status='capturing',
+                                                 next='next-page', count=1, total=2)
+                state['manifest'][0] = dict(id='0', items=dict(items=[embedded], total=2))
+                raw_state = json.dumps(state, ensure_ascii=False)
+                raw_snapshot = json.dumps(run.snapshot(False))
+                run.db.execute('UPDATE run_state SET data=? WHERE id=1', (raw_state,))
+                run.db.execute("UPDATE metadata SET data=? WHERE key='snapshot'", (raw_snapshot,))
+                run.db.commit()
+
+            with closing(sqlite3.connect(folder / 'library.sqlite')) as db:
+                tracemalloc.start()
+                try:
+                    compact, trimmed = read_state(db)
+                    _, peak = tracemalloc.get_traced_memory()
+                finally:
+                    tracemalloc.stop()
+                self.assertTrue(trimmed)
+                self.assertLess(peak, 8 * 1024 * 1024)
+                self.assertEqual(compact['manifest'][0]['items'], {'total': 2})
+                source = compact['sources']['0']
+                self.assertEqual(source['metadata']['tracks'], {'total': 2})
+                self.assertEqual(source['metadata']['name'], 'Playlist ☃')
+                self.assertEqual((source['next'], source['count']), ('next-page', 1))
+
+            with closing(Run(folder)) as run, redirect_stdout(io.StringIO()):
+                self.assertFalse(list(folder.glob('legacy-checkpoint-*.zip')))
+                run.save()
+                run.save()
+                saved, trimmed = read_state(run.db)
+                self.assertFalse(trimmed)
+                self.assertEqual(saved['sources'], compact['sources'])
+            archive, = folder.glob('legacy-checkpoint-*.zip')
+            with ZipFile(archive) as archived:
+                self.assertEqual(archived.read('run-state.json'), raw_state.encode('utf-8'))
+                self.assertEqual(archived.read('snapshot-metadata.json'), raw_snapshot.encode('utf-8'))
+
+
 class SelectedPlaylistTests(unittest.TestCase):
     a, b = 'A' * 22, 'B' * 22
 
@@ -45,7 +97,8 @@ class SelectedPlaylistTests(unittest.TestCase):
         local = {'is_local': True, 'item': {'id': None, 'name': 'Song', 'uri': local_uri}}
         api = API({
             'me': {'id': 'account'},
-            f'playlists/{a}': {'id': a, 'name': 'First', 'snapshot_id': 'v1'},
+            f'playlists/{a}': {'id': a, 'name': 'First', 'snapshot_id': 'v1',
+                               'items': page([entry('embedded-only')], total=4)},
             f'playlists/{b}': {'id': b, 'name': 'Second', 'snapshot_id': 'v1'},
             first: page([local, {'item': None}, local, entry('only-a')]),
             second: page([entry('only-b'), local]),
@@ -69,6 +122,8 @@ class SelectedPlaylistTests(unittest.TestCase):
             saved = json.loads((folder / 'snapshot.json').read_text(encoding='utf-8'))
             self.assertEqual(saved['selected_playlists'], [a, b])
             self.assertFalse(saved['liked_exported'])
+            self.assertEqual(saved['playlists'][0]['metadata']['items'], {'next': None, 'total': 4})
+            self.assertNotIn('embedded-only', json.dumps(saved))
             self.assertEqual([row['position'] for row in saved['occurrences'] if row['is_local']], [0, 2, 1])
             self.assertTrue(saved['occurrences'][1]['missing'])
             trial = load_trial(folder / 'library.sqlite', selected=[a, b])
