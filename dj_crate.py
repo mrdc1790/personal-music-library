@@ -5,11 +5,13 @@ from collections import Counter
 import json
 import math
 import os
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
+from xml.etree.ElementTree import ParseError
 import re
 import sqlite3
 
 import local_inventory
+import rekordbox_xml
 
 
 CAMELOT_PITCHES = {
@@ -71,25 +73,31 @@ def report(inventory, *, bpm_range=None, key=None, compatibility=False, genres=(
     if genres and not genre_filter:
         raise ValueError("Enter at least one nonblank genre.")
 
+    source_kind = inventory.get("source_kind", "file_inventory")
+    exported = source_kind == "rekordbox_xml"
     paths = {}
     for entry in inventory["entries"]:
         path = entry["path"]
-        paths.setdefault(os.path.normcase(path), []).append(entry)
+        windows_path = PureWindowsPath(path)
+        path_key = windows_path.as_posix().casefold() if windows_path.drive else os.path.normcase(path)
+        paths.setdefault(path_key, []).append(entry)
 
     matches = []
     counts = Counter()
     tag_coverage = Counter({"bpm": 0, "key": 0, "genre": 0})
     for observations in paths.values():
-        trusted = [entry for entry in observations if entry["status"] == "complete" and entry.get("sha256")]
+        trusted = [entry for entry in observations
+                   if entry["status"] == "complete" and (exported or entry.get("sha256"))]
         if not trusted:
             counts["unreadable_file"] += 1
             continue
-        if len({entry["sha256"] for entry in trusted}) > 1:
+        identities = {tuple(sorted(entry["tags"].items())) if exported else entry["sha256"] for entry in trusted}
+        if len(identities) > 1:
             counts["conflicting_file_observations"] += 1
             continue
         entry = trusted[0]
         path = entry["path"]
-        if not (Path(path).is_absolute() or PureWindowsPath(path).is_absolute()) or any(c in path for c in "\r\n\0"):
+        if not (PurePosixPath(path).is_absolute() or PureWindowsPath(path).is_absolute()) or any(c in path for c in "\r\n\0"):
             counts["unsupported_path"] += 1
             continue
         tags = entry.get("tags") or {}
@@ -116,12 +124,14 @@ def report(inventory, *, bpm_range=None, key=None, compatibility=False, genres=(
                 or (genre_filter and not genre_filter & observed_genres):
             counts["outside_filters"] += 1
             continue
-        matches.append(dict(path=path, sha256=entry["sha256"], tags=tags,
+        matches.append(dict(path=path, sha256=entry.get("sha256"), rekordbox_track_id=entry.get("track_id"), tags=tags,
                             camelot=observed_key, tagged_bpm=tagged_bpm, matched_bpm=chosen_bpm))
     matches.sort(key=lambda match: (match["matched_bpm"] is None, match["matched_bpm"] or 0, match["path"].casefold()))
     counts["matched"] = len(matches)
     return dict(
         format_version=1,
+        source_kind=source_kind,
+        rekordbox_export=inventory.get("export"),
         inventory_finished_at=inventory.get("finished_at"),
         inventory_status=inventory.get("status"),
         inventory_scan=inventory.get("scan_id"),
@@ -140,6 +150,7 @@ def main(argv=None):
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--inventory", type=Path, help="Existing local inventory JSON")
     source.add_argument("--inventory-db", type=Path, help="Existing local inventory SQLite")
+    source.add_argument("--rekordbox-xml", type=Path, help="Exported rekordbox collection XML")
     parser.add_argument("--inventory-scan", type=int)
     parser.add_argument("--output", type=Path, required=True, help="New private JSON report")
     parser.add_argument("--bpm", metavar=("LOW", "HIGH"), type=float, nargs=2)
@@ -153,14 +164,18 @@ def main(argv=None):
     if not (args.bpm or args.key or args.genre):
         parser.error("Choose at least one BPM, key, or genre filter.")
     try:
-        inventory = (json.loads(args.inventory.read_text(encoding="utf-8-sig")) if args.inventory
-                     else local_inventory.load_inventory(args.inventory_db, args.inventory_scan))
+        if args.rekordbox_xml:
+            inventory = rekordbox_xml.read_collection(args.rekordbox_xml)
+        elif args.inventory:
+            inventory = json.loads(args.inventory.read_text(encoding="utf-8-sig"))
+        else:
+            inventory = local_inventory.load_inventory(args.inventory_db, args.inventory_scan)
         result = report(inventory, bpm_range=args.bpm, key=args.key, compatibility=args.compatible,
                         genres=args.genre, fold_tempo=args.half_double)
         with args.output.open("x", encoding="utf-8") as output:
             json.dump(result, output, ensure_ascii=False, indent=2)
             output.write("\n")
-    except (OSError, KeyError, TypeError, ValueError, sqlite3.Error) as exc:
+    except (OSError, KeyError, TypeError, ValueError, ParseError, sqlite3.Error) as exc:
         parser.exit(1, f"Could not preview DJ crate: {exc}\n")
     print(f'Saved {len(result["matches"])} matches from {result["distinct_paths"]} observed paths.')
 

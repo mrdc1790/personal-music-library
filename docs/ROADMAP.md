@@ -222,7 +222,7 @@ The linked Google Doc's “Spotify catalog identity and reconciliation — curre
 
 ### Followed-artist release inbox (planned)
 
-Preserve the useful design from the “RiffRadar Spotify investigate” discussion here so the chat can be deleted. This is a future catalog extension after the current coverage and identity work, not implemented automation.
+Preserve the useful design from the “RiffRadar Spotify investigate” discussion here so the chat can be deleted. The catalog now has a [saved-evidence preview](PLAYLIST_CURATION.md#preview-recent-releases-already-captured). Live followed-artist release discovery and publishing remain planned.
 
 The future release inbox can supply candidates for the curator. The current
 weekly New Music Friday workflow uses manual selection and native folder

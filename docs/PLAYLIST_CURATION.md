@@ -12,6 +12,26 @@ Dubstep
   Dubstep 02 (current additions)
 ```
 
+## Preview recent releases already captured
+
+Use the catalog's saved release inbox as one starting point for New Music
+Friday. It finds release objects with an observed day in an inclusive date
+window and keeps each exact track placement as evidence.
+
+```powershell
+python release_inbox.py --snapshot 3 --from-date 2026-11-20 --through 2026-11-26 --output 'C:/private/release-inbox.json'
+```
+
+Repeat `--source` with exact playlist IDs to narrow the review. Use
+`--follow-capture ID` to keep tracks with an exact artist credit in
+the specified complete followed-artist capture. The report records its
+snapshot and source coverage, flags conflicting dates, and counts
+unobserved or imprecise dates separately. Use the album and track URLs to
+review candidates in Spotify.
+
+This preview looks at the library evidence already captured. An independent
+provider release sweep and playlist publishing remain separate work.
+
 ## What Spotify documents
 
 - Spotify supports nested folders for organization. Its folder guide describes

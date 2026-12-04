@@ -3,10 +3,18 @@
 The [audit change guide](AUDIT_CHANGE_GUIDE.md) lists the November 19–December 3
 commits across both repositories and explains when earlier findings still apply.
 
+## December 3, 2026 — saved New Music Friday release preview
+
+Use `release_inbox.py` to find release candidates by date in saved playlist
+and Liked Songs observations. It preserves track placements, distinguishes
+missing and conflicting release dates, and supports a saved follow capture.
+The [curation guide](PLAYLIST_CURATION.md#preview-recent-releases-already-captured)
+explains what the report covers. This is an offline workflow for review.
+
 ## December 3, 2026 — DJ crate preview from saved tags
 
 The new `dj_crate.py` command combines BPM, harmonically related keys, and genre
-from local inventory JSON or SQLite. The manifest preserves source tags, exposes
+from local inventory JSON, SQLite, or a rekordbox collection XML export. The manifest preserves source tags, exposes
 missing fields and file conflicts, and includes a draft M3U. Audio analysis and
 rekordbox/device round-trip verification remain separate. See the
 [DJ crate example](DJ_LIBRARY_WORKFLOW.md#preview-a-crate-from-saved-audio-tags).

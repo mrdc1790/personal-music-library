@@ -154,6 +154,24 @@ It requires no new audio analysis, file writes, Spotify calls, or rekordbox
 changes. Verify that the saved paths and the music itself are suitable on the
 intended device before using the draft.
 
+### Use a rekordbox collection export
+
+In rekordbox, choose **File → Export Collection in xml format**. Pass the
+result to the same preview command when BPM and key are stored in rekordbox
+rather than in the MP3 tags.
+
+```powershell
+python dj_crate.py --rekordbox-xml 'C:/private/collection.xml' --bpm 70 80 --half-double --key '8A' --compatible --output 'C:/private/rekordbox-crate-preview.json'
+```
+
+The adapter reads the exported collection's AverageBpm, Tonality, Genre,
+and local file URLs. It reports unsupported locations and conflicting
+observations and retains the exact export checksum. Paths and values are
+observations from that export. Cue, grid, and playlist reconstruction and
+audio validation are additional steps.
+[rekordbox XML format](https://cdn.rekordbox.com/files/20200410160904/xml_format_list.pdf)
+· [Official export steps](https://rekordbox.com/en/support/faq/operation-hints-7/).
+
 ## Small delivery sequence and acceptance
 
 The [owned-audio draft](OWNED_AUDIO_PROJECTION.md) checks a saved playlist or
