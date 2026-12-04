@@ -132,6 +132,28 @@ three. Keep personal exports and results under the existing `storage_paths.py`
 data root or an explicitly selected location, outside Git and default OneDrive
 Documents storage.
 
+## Preview a crate from saved audio tags
+
+Use `dj_crate.py` to combine BPM, key, and genre from a saved local inventory.
+The command reads captured file tags and writes a private JSON manifest with
+matching paths and an M3U preview.
+
+```powershell
+python dj_crate.py --inventory 'C:/private/local-inventory.json' --bpm 70 80 --half-double --key '8A' --compatible --genre 'Dubstep' --genre 'Experimental Bass' --output 'C:/private/crate-preview.json'
+```
+
+The filters combine with AND. Repeat `--genre` to allow any of those exact
+tag values, ignoring case. Compatible keys follow the basic Camelot
+same, adjacent, and relative-key rules.
+[Mixed In Key key chart](https://mixedinkey.com/camelot-wheel-/).
+Half/double matching retains the original BPM and reports the tempo used for
+the match. Use `--inventory-db` and optional `--inventory-scan` to select a
+SQLite capture. Missing requested tags and conflicting file observations
+are counted separately. The preview uses existing tags and file evidence.
+It requires no new audio analysis, file writes, Spotify calls, or rekordbox
+changes. Verify that the saved paths and the music itself are suitable on the
+intended device before using the draft.
+
 ## Small delivery sequence and acceptance
 
 The [owned-audio draft](OWNED_AUDIO_PROJECTION.md) checks a saved playlist or

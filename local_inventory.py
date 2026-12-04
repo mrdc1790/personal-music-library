@@ -42,7 +42,7 @@ def inventory(roots):
             coverage['status'] = 'incomplete'
             coverage['errors'].append(dict(path=str(path), error=type(exc).__name__))
 
-        def visit(path):
+        def visit(path, *, selected=False):
             try:
                 info = path.lstat()
                 if stat.S_ISLNK(info.st_mode) or getattr(info, 'st_file_attributes', 0) & 0x400:
@@ -85,15 +85,12 @@ def inventory(roots):
                         entry['status'] = 'incomplete'
                         entry['sha256'] = None
                         error(path, exc)
+                elif selected:
+                    raise NotADirectoryError(str(path))
             except OSError as exc:
                 error(path, exc)
 
-        try:
-            if not stat.S_ISDIR(root.lstat().st_mode):
-                raise NotADirectoryError(str(root))
-            visit(root)
-        except OSError as exc:
-            error(root, exc)
+        visit(root, selected=True)
     report['status'] = 'complete' if report['roots'] and all(
         r['status'] == 'complete' for r in report['roots']) else 'incomplete'
     hashes = defaultdict(set)
@@ -305,7 +302,7 @@ def reconcile(db, sid, scan, confirmations=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('roots', nargs='*', type=Path)
+    parser.add_argument('roots', nargs='*', type=Path, help='Audio folders or individual audio files')
     parser.add_argument('--db', type=Path, help='Optional existing catalog, opened read-only')
     parser.add_argument('--snapshot', type=int)
     parser.add_argument('--inventory-db', type=Path, help='SQLite inventory for saving scans and file reviews')
@@ -330,7 +327,7 @@ def main(argv=None):
         print('Local file review saved.')
         return 0
     if not args.roots or args.inventory_scan is not None:
-        parser.error('Provide at least one audio root to scan. --inventory-scan applies only to --confirm.')
+        parser.error('Provide at least one audio folder or file to scan. --inventory-scan applies only to --confirm.')
     if args.snapshot is not None and args.db is None:
         parser.error('--snapshot requires --db')
     report = inventory(args.roots)

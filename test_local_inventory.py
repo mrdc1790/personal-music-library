@@ -65,6 +65,13 @@ class LocalInventoryTests(unittest.TestCase):
         self.assertEqual(len(result['references'][0]['candidates']), 2)
         self.assertEqual(first.read_bytes(), before)
 
+    def test_individual_audio_file_does_not_scan_its_neighbors(self):
+        first = self.audio()
+        self.audio('Second.wav')
+        scan = local.inventory([first])
+        self.assertEqual(scan['status'], 'complete')
+        self.assertEqual([entry['path'] for entry in scan['entries']], [str(first)])
+
     def test_single_candidate_is_not_exact_identity(self):
         self.audio()
         result = self.compare(local.inventory([self.root]))

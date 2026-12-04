@@ -1,6 +1,6 @@
 # Local file inventory and reconciliation
 
-This offline workflow reads explicitly selected audio folders and optionally an
+This offline workflow reads explicitly selected audio folders or individual files and optionally an
 existing catalog snapshot. It writes a separate JSON report and can also save
 scan history in a dedicated SQLite database. It does not modify audio, the
 catalog, Spotify, or device settings. No network or dependencies are required.
