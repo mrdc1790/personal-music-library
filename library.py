@@ -96,18 +96,34 @@ def identity(row, snapshot_hash):
 
 
 def import_snapshot(db, snapshot, label):
+    if not isinstance(snapshot.get("occurrences"), list):
+        raise ValueError("Expected an audit snapshot with account_id and occurrences.")
     raw = json.dumps(snapshot, ensure_ascii=False, sort_keys=True)
     checksum = hashlib.sha256(raw.encode()).hexdigest()
-    previous = db.execute("SELECT id FROM snapshots WHERE sha256=?", (checksum,)).fetchone()
-    if previous:
-        return previous[0]
-    account = snapshot.get("account_id")
-    if not account or not isinstance(snapshot.get("occurrences"), list):
-        raise ValueError("Expected an audit snapshot with account_id and occurrences.")
-    accounts = {r[0] for r in db.execute("SELECT DISTINCT account_id FROM snapshots")}
-    if accounts and accounts != {account}:
-        raise ValueError("Use a separate catalog for a different account (including synthetic examples).")
+    return insert_snapshot(db, snapshot, label, raw, checksum, iter(snapshot["occurrences"]))
+
+
+def import_checkpoint(db, run_database, label):
+    with checkpoint_export.open_snapshot(run_database) as (header, rows):
+        checksum = checkpoint_export.checksum(header, rows)
+        # Items retain their original row JSON. Store only the snapshot envelope here.
+        envelope = json.dumps(header, ensure_ascii=False, sort_keys=True)
+        return insert_snapshot(db, header, label, envelope, checksum, rows())
+
+
+def insert_snapshot(db, snapshot, label, raw, checksum, rows):
     with db:
+        if not db.in_transaction:
+            db.execute("BEGIN IMMEDIATE")
+        previous = db.execute("SELECT id FROM snapshots WHERE sha256=?", (checksum,)).fetchone()
+        if previous:
+            return previous[0]
+        account = snapshot.get("account_id")
+        if not account:
+            raise ValueError("Expected an audit snapshot with account_id and occurrences.")
+        accounts = {r[0] for r in db.execute("SELECT DISTINCT account_id FROM snapshots")}
+        if accounts and accounts != {account}:
+            raise ValueError("Use a separate catalog for a different account (including synthetic examples).")
         sid = db.execute("INSERT INTO snapshots(sha256,label,account_id,created_at,status,raw_json) VALUES (?,?,?,?,?,?)",
             (checksum, label, account, snapshot.get("created_at"), snapshot.get("status", "unknown"), raw)).lastrowid
         # New audits explicitly report source coverage; older partial scans reached likes first.
@@ -120,17 +136,14 @@ def import_snapshot(db, snapshot, label):
             if source in sources:
                 raise ValueError("Duplicate source in snapshot.")
             sources[source] = (meta.get("name", source), int(bool(p.get("exported"))), meta)
-        for row in snapshot["occurrences"]:
-            if row["source"] not in sources:
-                raise ValueError("Occurrence refers to a playlist absent from snapshot metadata.")
         for source, (name, exported, meta) in sources.items():
             db.execute("INSERT INTO playlists VALUES (?,?,?,?,?)", (sid, source, name, exported, json.dumps(meta)))
-        positions = defaultdict(list)
-        for row in snapshot["occurrences"]:
+        for row in rows:
             source, pos = row["source"], row["position"]
+            if source not in sources:
+                raise ValueError("Occurrence refers to a playlist absent from snapshot metadata.")
             if type(pos) is not int or pos < 0:
                 raise ValueError("Positions must be nonnegative integers.")
-            positions[source].append(pos)
             key, basis = identity(row, checksum)
             entry = row.get("raw") or {}
             track = (entry.get("item") if "item" in entry else entry.get("track")) or {}
@@ -140,9 +153,12 @@ def import_snapshot(db, snapshot, label):
                 row.get("returned_uri"), row.get("returned_id"), row.get("original_id"),
                 int(bool(row.get("is_local"))), int(bool(row.get("missing"))), row.get("is_playable"),
                 album, row.get("duration_ms"), row.get("isrc"), row.get("added_at"), json.dumps(row, ensure_ascii=False)))
-        for source, values in positions.items():
-            if sorted(values) != list(range(len(values))):
-                raise ValueError(f"Non-contiguous positions in {source}; import rolled back.")
+        gap = db.execute("""
+            SELECT source FROM items WHERE snapshot_id=? GROUP BY source
+            HAVING MIN(position) != 0 OR MAX(position) != COUNT(*) - 1 LIMIT 1
+        """, (sid,)).fetchone()
+        if gap:
+            raise ValueError(f"Non-contiguous positions in {gap[0]}; import rolled back.")
     return sid
 
 
@@ -436,6 +452,9 @@ def main():
     checkpoint = sub.add_parser("export-checkpoint", help="Export saved audit evidence without resuming Spotify")
     checkpoint.add_argument("run", type=Path, help="Folder containing the resumable audit's library.sqlite")
     checkpoint.add_argument("output", type=Path, help="New private snapshot JSON file")
+    checkpoint_import = sub.add_parser("import-checkpoint", help="Stream a saved audit checkpoint into the local catalog")
+    checkpoint_import.add_argument("run", type=Path, help="Folder containing the resumable audit's library.sqlite")
+    checkpoint_import.add_argument("--label", default="Saved audit checkpoint")
     handoff = sub.add_parser("export-migrator", help="Export private historical evidence for a track pair")
     handoff.add_argument("source_id", help="22-character source Spotify track ID")
     handoff.add_argument("destination_id", help="22-character destination Spotify track ID")
@@ -531,10 +550,12 @@ def main():
                          "import-migrator-outcome")
         if args.command in catalog_edits and not args.db.is_file():
             raise ValueError("Import an audit snapshot before editing the catalog.")
-        write = args.command == "import" or args.command in catalog_edits or args.command in stream_imports
+        write = args.command in ("import", "import-checkpoint") or args.command in catalog_edits or args.command in stream_imports
         with closing(connect(args.db, write=write)) as db:
             if args.command == "import":
                 result = dict(snapshot_id=import_snapshot(db, json.loads(args.snapshot.read_text(encoding="utf-8-sig")), args.label))
+            elif args.command == "import-checkpoint":
+                result = dict(snapshot_id=import_checkpoint(db, args.run / "library.sqlite", args.label))
             elif args.command == "import-ratings":
                 result = import_ratings(db, json.loads(args.input.read_text(encoding="utf-8-sig")))
             elif args.command == "import-migrator-outcome":

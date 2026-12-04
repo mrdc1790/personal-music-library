@@ -1,3 +1,4 @@
+import sqlite3
 from contextlib import closing
 from pathlib import Path
 import json
@@ -118,3 +119,31 @@ class CapacityTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DirectCheckpointImportTests(unittest.TestCase):
+    def test_streamed_import_matches_json_checksum_and_preserves_items_and_metadata(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "checkpoint.sqlite"
+            manifest = [{"id": "p", "name": "Synthetic"}]
+            row = dict(source="p", position=0, title="Étude", artists=["Fictional"], missing=True)
+            state = dict(version=1, account_id="synthetic", created_at="2026-12-04T00:00:00+00:00",
+                         status="paused", sources={"p": dict(count=1, status="complete", total=1)},
+                         discovery_complete=True, discovery_total=1, manifest=manifest)
+            with closing(sqlite3.connect(source)) as db, db:
+                db.execute("CREATE TABLE run_state (id INTEGER PRIMARY KEY, data TEXT)")
+                db.execute("INSERT INTO run_state VALUES (1, ?)", (json.dumps(state),))
+                db.execute("CREATE TABLE occurrences (source TEXT, position INTEGER, data TEXT)")
+                db.execute("INSERT INTO occurrences VALUES ('p', 0, ?)", (json.dumps(row),))
+            before = source.read_bytes()
+            exported = checkpoint_export.snapshot(source)
+            with closing(library.connect(root / "catalog.sqlite", write=True)) as db:
+                sid = library.import_checkpoint(db, source, "streamed")
+                self.assertEqual(library.import_snapshot(db, exported, "same JSON"), sid)
+                self.assertEqual(library.import_checkpoint(db, source, "same checkpoint"), sid)
+                stored = json.loads(db.execute("SELECT raw_json FROM snapshots").fetchone()[0])
+                self.assertEqual(stored, {key: value for key, value in exported.items() if key != "occurrences"})
+                self.assertEqual(json.loads(library.rows(db, sid)[0]["raw_json"]), row)
+                self.assertEqual(library.sources(db, sid)[1]["exported"], 1)
+            self.assertEqual(source.read_bytes(), before)

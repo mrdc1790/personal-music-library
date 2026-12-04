@@ -95,6 +95,22 @@ authenticated resume on an unfinished run.
 
 On resume, the audit processes unfinished playlists first, then revalidates completed playlists. Progress labels show each playlist's original position in the discovery list. An unchanged interrupted playlist continues from its committed offset, unchanged completed playlists reuse captured rows, and changed playlists are recaptured individually. Liked Songs runs after the playlist pass. It has no equivalent playlist snapshot token, so its saved prefix is revalidated using identity, URI, `added_at`, local flag, and total. A mismatch resets Liked Songs only. The run database is authoritative. A process lock and persisted per-client-ID cooldown prevent conflicting resumes. Restart the scanner manually after it exits.
 
+### Import a checkpoint directly
+
+Use the direct importer for a large saved checkpoint. It reads a consistent
+view of the scan database and adds a separate catalog snapshot, including any
+committed partial pages and their coverage markers. It uses the same
+checksum as a matching export/import round trip. Running it again against
+the same checkpoint returns the existing snapshot ID.
+
+```powershell
+python library.py import-checkpoint 'C:\path\to\run' --label 'Saved checkpoint'
+```
+
+The catalog stores the snapshot envelope and each original occurrence in
+separate tables. The saved run and its versioned export remain available for
+standalone evidence and transfer.
+
 ### Refresh a finished audit
 
 Use the run folder and its SQLite checkpoint as the baseline. The latest
