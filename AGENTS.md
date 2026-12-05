@@ -65,3 +65,8 @@ priority current. Mark Done after verification and link the evidence. Keep
 detailed plans in repository docs and private data out of tracking. If access
 is unavailable, continue and report the pending update. Summarize tracking
 in the final reply.
+
+## Layout and checks
+
+- `audit.py` captures Spotify data. `library.py` queries the local catalog, and `preview_audit.py` opens saved audit data for inspection.
+- Run `python -m unittest discover -q` from the root for the CI suite. Run `python library_demo.py` for a synthetic walkthrough without Spotify login.

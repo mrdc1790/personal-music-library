@@ -26,3 +26,13 @@ secrets/
 
 # Optional local Obsidian vault settings, including docs-only vaults
 .obsidian/
+
+# Local development files
+/.codex/
+.DS_Store
+.venv/
+*.py[cod]
+.pytest_cache/
+
+# Local Codex and code indexes
+/.dekko/
