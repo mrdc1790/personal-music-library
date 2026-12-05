@@ -56,7 +56,8 @@ def select_bpm(tagged_bpm, bpm_range, allow_fold):
                  if bpm_range[0] <= tagged_bpm * factor <= bpm_range[1]), None)
 
 
-def report(inventory, *, bpm_range=None, key=None, compatibility=False, genres=(), fold_tempo=False):
+def report(inventory, *, bpm_range=None, key=None, compatibility=False, genres=(),
+           excluded_genres=(), fold_tempo=False):
     if not isinstance(inventory, dict) or inventory.get("version") != 1 or not isinstance(inventory.get("entries"), list):
         raise ValueError("Expected a version 1 local inventory report.")
     if compatibility and not key:
@@ -70,8 +71,11 @@ def report(inventory, *, bpm_range=None, key=None, compatibility=False, genres=(
         raise ValueError("Use a musical key such as C# minor or a Camelot key such as 12A.")
     keys = compatible_keys(target) if compatibility else {target} if target else set()
     genre_filter = {genre.strip().casefold() for genre in genres if genre.strip()}
+    genre_exclusions = {genre.strip().casefold() for genre in excluded_genres if genre.strip()}
     if genres and not genre_filter:
         raise ValueError("Enter at least one nonblank genre.")
+    if excluded_genres and not genre_exclusions:
+        raise ValueError("Enter at least one nonblank excluded genre.")
 
     source_kind = inventory.get("source_kind", "file_inventory")
     exported = source_kind == "rekordbox_xml"
@@ -114,11 +118,14 @@ def report(inventory, *, bpm_range=None, key=None, compatibility=False, genres=(
             missing.append("bpm")
         if keys and observed_key is None:
             missing.append("key")
-        if genre_filter and not observed_genres:
+        if (genre_filter or genre_exclusions) and not observed_genres:
             missing.append("genre")
         if missing:
             counts["missing_requested_tags"] += 1
             counts.update(f"missing_{field}" for field in missing)
+            continue
+        if genre_exclusions & observed_genres:
+            counts["excluded_genre"] += 1
             continue
         if (bpm_range and chosen_bpm is None) or (keys and observed_key not in keys) \
                 or (genre_filter and not genre_filter & observed_genres):
@@ -136,6 +143,7 @@ def report(inventory, *, bpm_range=None, key=None, compatibility=False, genres=(
         inventory_status=inventory.get("status"),
         inventory_scan=inventory.get("scan_id"),
         filters=dict(bpm_range=bpm_range, camelot_keys=sorted(keys), genres=sorted(genre_filter),
+                     excluded_genres=sorted(genre_exclusions),
                      allow_half_double_tempo=fold_tempo),
         distinct_paths=len(paths),
         counts=dict(counts),
@@ -158,10 +166,12 @@ def main(argv=None):
     parser.add_argument("--key")
     parser.add_argument("--compatible", action="store_true", help="Also match adjacent and relative Camelot keys")
     parser.add_argument("--genre", action="append", default=[], help="Repeat to match any of several tag values")
+    parser.add_argument("--exclude-genre", action="append", default=[],
+                        help="Repeat to exclude any of several tag values")
     args = parser.parse_args(argv)
     if args.inventory_scan is not None and not args.inventory_db:
         parser.error("--inventory-scan requires --inventory-db")
-    if not (args.bpm or args.key or args.genre):
+    if not (args.bpm or args.key or args.genre or args.exclude_genre):
         parser.error("Choose at least one BPM, key, or genre filter.")
     try:
         if args.rekordbox_xml:
@@ -171,7 +181,7 @@ def main(argv=None):
         else:
             inventory = local_inventory.load_inventory(args.inventory_db, args.inventory_scan)
         result = report(inventory, bpm_range=args.bpm, key=args.key, compatibility=args.compatible,
-                        genres=args.genre, fold_tempo=args.half_double)
+                        genres=args.genre, excluded_genres=args.exclude_genre, fold_tempo=args.half_double)
         with args.output.open("x", encoding="utf-8") as output:
             json.dump(result, output, ensure_ascii=False, indent=2)
             output.write("\n")

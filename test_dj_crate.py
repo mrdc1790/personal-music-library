@@ -37,3 +37,19 @@ class DjCrateTests(unittest.TestCase):
         self.assertEqual(result["counts"]["outside_filters"], 2)
         self.assertEqual(result["counts"]["conflicting_file_observations"], 1)
         self.assertIn("C:/Synthetic/one.mp3", result["m3u_preview"])
+
+    def test_excluded_genre_overrides_inclusion_and_missing_genre_is_unknown(self):
+        inventory = dict(version=1, entries=[
+            entry("keep", genre="Dubstep; Experimental"),
+            entry("exclude", genre="Dubstep; House"),
+            entry("unclassified", genre=""),
+            entry("other", genre="Breakbeat"),
+        ])
+        result = dj_crate.report(inventory, genres=("Dubstep",), excluded_genres=(" house ",))
+        self.assertEqual([match["path"] for match in result["matches"]], ["C:/Synthetic/keep.mp3"])
+        self.assertEqual(result["counts"]["excluded_genre"], 1)
+        self.assertEqual(result["counts"]["missing_genre"], 1)
+        self.assertEqual(result["counts"]["outside_filters"], 1)
+        self.assertEqual(result["filters"]["excluded_genres"], ["house"])
+        exclusion_only = dj_crate.report(inventory, excluded_genres=("Dubstep",))
+        self.assertEqual([match["path"] for match in exclusion_only["matches"]], ["C:/Synthetic/other.mp3"])

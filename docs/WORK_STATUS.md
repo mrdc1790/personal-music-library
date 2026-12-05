@@ -1,5 +1,12 @@
 # Work status
 
+## December 4, 2026 — genre exclusions in DJ crate previews
+
+Use repeatable `--exclude-genre` rules with BPM, key, and allowed genre
+filters. A saved tag that matches an exclusion vetoes the track. The manifest
+counts exclusions and missing genre evidence separately.
+[DJ crate examples](DJ_LIBRARY_WORKFLOW.md#preview-a-crate-from-saved-audio-tags).
+
 ## December 4, 2026 — stream checkpoints into the catalog
 
 `library.py import-checkpoint` uses a read-only checkpoint transaction and preserves the same canonical snapshot checksum as JSON export/import. The catalog stores each original row separately and retains source coverage. This path supports large saved checkpoints without a large intermediate file.

@@ -10,10 +10,10 @@ with a deeply organized, tagged, trustworthy music library, probably through
 rekordbox. Rekordbox is the leading target, not a verified installed version,
 license, controller, or player configuration. Keep the catalog portable.
 
-This is a design and acceptance plan. Audio analysis, tag writing, rekordbox
-adapters, saved musical filters, and DJ readiness tracking are not implemented.
-The existing catalog captures metadata and inventories selected audio roots;
-filename candidates do not confirm recording matches.
+The catalog captures file metadata and can preview a crate from a saved local
+inventory or a rekordbox collection XML export. Audio analysis, tag writing,
+saved recipes, and device readiness tracking are future work. Treat filename
+matches as candidates for review.
 
 ## Responsibilities
 
@@ -143,7 +143,10 @@ python dj_crate.py --inventory 'C:/private/local-inventory.json' --bpm 70 80 --h
 ```
 
 The filters combine with AND. Repeat `--genre` to allow any of those exact
-tag values, ignoring case. Compatible keys follow the basic Camelot
+tag values, ignoring case. Use `--exclude-genre` to skip any track tagged
+with an excluded genre, even if an allowed tag is present. Paths with
+unknown genre are counted separately whenever a genre rule is active.
+Compatible keys follow the basic Camelot
 same, adjacent, and relative-key rules.
 [Mixed In Key key chart](https://mixedinkey.com/camelot-wheel-/).
 Half/double matching retains the original BPM and reports the tempo used for
